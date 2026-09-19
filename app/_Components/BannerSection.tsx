@@ -1,9 +1,9 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import Sticker from '@/public/Free_Round_Sticker_Mockup_3 1.svg'
-import image from '@/public/ChatGPT Image Sep 16, 2026, 05_46_11 PM-Photoroom 2.svg'
-import sufraicon from '@/public/sufra-logo-02 1.svg'
+import Sticker from '@/public/StickerMockup.svg'
+import Meal from '@/public/Meal.svg'
+import sufraicon from '@/public/sufraIcon.svg'
 export default function BannerSection() {
   return (
     <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 font-sans">
@@ -51,7 +51,7 @@ export default function BannerSection() {
           <div className="relative w-full max-w-[420px] h-[220px] sm:h-70 md:h-[320px] flex items-center justify-center">
           
             <Image
-              src={image}
+              src={Meal}
               alt="Delicious Baked Bachamel Pasta Portion on a White Plate"
               fill
               priority

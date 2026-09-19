@@ -1,8 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import image from '@/public/ChatGPT Image Sep 16, 2026, 05_46_11 PM-Photoroom 2.svg'
-// Sample data structure matching the reference design
+import Meal from '@/public/Meal.svg'
 const menuItems = [
   {
     id: 1,
@@ -88,7 +87,7 @@ export default function MenuSection() {
 
               {/* Food Mockup (Pure CSS Bake/Pasta Shape) */}
               <div className="relative w-36 h-28 flex items-center justify-center transform hover:scale-105 transition-transform duration-300">
-                <Image src={image} alt={item.title}/>
+                <Image src={Meal} alt={item.title}/>
                 
               </div>
             </div>

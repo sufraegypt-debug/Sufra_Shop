@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import plans from '@/public/ChatGPT Image Sep 18, 2026, 01_50_43 PM-Photoroom 1.svg';
+import plans from '@/public/SufraWeekly.svg';
 
 export default function WeeklyPlanSection() {
   const [selectedDay, setSelectedDay] = useState(1);

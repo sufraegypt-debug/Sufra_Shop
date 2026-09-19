@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import Wallet from '@/public/ChatGPT Image Sep 17, 2026, 11_51_04 PM-Photoroom 1.svg';
+import Wallet from '@/public/SufraWallet.svg';
 
 export default function SufraWalletSection() {
   return (

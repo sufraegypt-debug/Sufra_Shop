@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
  import Image from 'next/image';
-import logo from "@/public/sufra-logo-04 1.svg"
+import logo from "@/public/SufraLogoWhite.svg"
 import cash from "@/public/Cash.svg"
 import instapay from "@/public/Instapay.svg"
 import master from "@/public/Master.svg"

@@ -1,8 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import x from '@/public/Cardboard_Boxes_Mockup_6- noback 1.svg'
-import y from '@/public/Resepy.png'
+import MockupBox from '@/public/MockupBox.svg'
+import Resepy from '@/public/Resepy.png'
 export default function HomeHero() {
   return (
     <section className="w-full px-4 sm:px-6 py-6 md:py-10 max-w-7xl mx-auto">
@@ -14,13 +14,13 @@ export default function HomeHero() {
          
           <div className="relative w-full h-80 sm:h-100 flex items-center justify-center">
             <Image
-              src={x} 
+              src={MockupBox} 
               alt="Sufra Bachamel Meal Kit with packaged ingredients"
               fill
               priority
               className="object-contain object-left md:object-center scale-105 z-50"
             />
-            <Image src={y} alt="d" className="absolute scale-70  z-0 left-25 top-20 md:left-65 md:top-20 md:scale-125"/>
+            <Image src={Resepy} alt="d" className="absolute scale-70  z-0 left-25 top-20 md:left-65 md:top-20 md:scale-125"/>
           </div>
         </div>
 
