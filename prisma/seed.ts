@@ -112,7 +112,11 @@ async function main() {
   // 4. Create Product: Featured Bachamel
   const bachamelProduct = await prisma.product.upsert({
     where: { slug: "bachamel-ready-to-cook" },
-    update: {},
+    update: {
+      recipeVideoProvider: "YOUTUBE",
+      recipeVideoId: "dQw4w9WgXcQ",
+      recipeImageUrl: "/Resepy.png",
+    },
     create: {
       categoryId: categoryMealKits.id,
       name: "Bachamel",
@@ -128,6 +132,9 @@ async function main() {
       servingsDefault: 2,
       isFeatured: true,
       isActive: true,
+      recipeVideoProvider: "YOUTUBE",
+      recipeVideoId: "dQw4w9WgXcQ",
+      recipeImageUrl: "/Resepy.png",
     },
   });
 

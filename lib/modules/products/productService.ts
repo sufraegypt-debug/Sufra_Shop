@@ -191,5 +191,10 @@ export async function getProductByIdOrSlug(identifier: string) {
         priceModifier: opt.priceModifier,
       })),
     })),
+    recipe: {
+      imageUrl: product.recipeImageUrl || "/Resepy.png",
+      videoProvider: product.recipeVideoProvider || "YOUTUBE",
+      videoId: product.recipeVideoId || null,
+    },
   };
 }

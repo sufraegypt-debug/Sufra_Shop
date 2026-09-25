@@ -84,23 +84,27 @@ model Category {
 }
 
 model Product {
-  id               String       @id @default(cuid())
-  categoryId       String
-  name             String
-  slug             String       @unique
-  description      String?
-  shortDescription String?
-  basePrice        Float
-  discountType     DiscountType @default(NONE)
-  discountValue    Float        @default(0)
-  discountedPrice  Float
-  imageUrl         String?
-  prepTime         Int          @default(35)
-  servingsDefault  Int          @default(2)
-  isFeatured       Boolean      @default(false)
-  isActive         Boolean      @default(true)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  id                  String       @id @default(cuid())
+  categoryId          String
+  name                String
+  slug                String       @unique
+  description         String?
+  shortDescription    String?
+  basePrice           Float
+  discountType        DiscountType @default(NONE)
+  discountValue       Float        @default(0)
+  discountedPrice     Float
+  imageUrl            String?
+  prepTime            Int          @default(35)
+  servingsDefault     Int          @default(2)
+  isFeatured          Boolean      @default(false)
+  isActive            Boolean      @default(true)
+  recipeVideoProvider String?      @default("YOUTUBE")
+  recipeVideoId       String?
+  recipeImageUrl      String?      @default("/Resepy.png")
+  recipeSteps         String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
   category            Category                    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   ingredients         ProductIngredient[]
