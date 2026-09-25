@@ -5,7 +5,7 @@ import Footer from "./_Components/Footer";
 import { Poppins } from "next/font/google";
 
 const poppins = Poppins({
-  subsets: ["devanagari"],
+  subsets: ["latin"],
   weight: ["400", "700"],
 });
 

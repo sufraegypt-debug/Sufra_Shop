@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { getCartSession } from "@/lib/middleware/authGuard";
+import { addItemToCart } from "@/lib/modules/cart/cartService";
+import { ZodError } from "zod";
+
+export async function POST(req: Request) {
+  try {
+    let { userId, sessionId } = getCartSession(req);
+
+    // Auto-generate session ID for guest if none provided
+    if (!userId && !sessionId) {
+      sessionId = `guest_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    }
+
+    const body = await req.json();
+    const cart = await addItemToCart(userId, sessionId, body);
+
+    const response = NextResponse.json({
+      success: true,
+      data: cart,
+    });
+
+    if (!userId && sessionId) {
+      response.headers.set("x-session-id", sessionId);
+    }
+
+    return response;
+  } catch (error: any) {
+    if (error instanceof ZodError) {
+      return NextResponse.json(
+        { success: false, error: "VALIDATION_ERROR", details: error.issues },
+        { status: 400 }
+      );
+    }
+
+    if (error.message === "PRODUCT_NOT_FOUND") {
+      return NextResponse.json(
+        { success: false, error: "NOT_FOUND", message: "Product not found." },
+        { status: 404 }
+      );
+    }
+
+    if (error.message === "OUT_OF_STOCK") {
+      return NextResponse.json(
+        { success: false, error: "OUT_OF_STOCK", message: "Product ingredients are currently out of stock." },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json(
+      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to add item to cart." },
+      { status: 500 }
+    );
+  }
+}

@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
  import Image from 'next/image';
-import logo from '@/public/sufraLogoRed .svg'
+import logo from '@/public/sufraLogoRed.svg'
 export default function Navbar() {
   return (
     <header className="w-full bg-white ">
