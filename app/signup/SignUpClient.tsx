@@ -207,7 +207,9 @@ export default function SignUpClient() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    const googleClientId =
+      process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+      "470620692124-i6o8j63pv4ngpldivaqvkcs4r1on30cu.apps.googleusercontent.com";
 
     if (!googleClientId) {
       setErrorMessage("Google Sign-In is not configured in this environment.");
@@ -224,14 +226,20 @@ export default function SignUpClient() {
         },
       });
 
-      (window as any).google.accounts.id.prompt((notification: any) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          (window as any).google.accounts.id.renderButton(
-            document.getElementById("google-hidden-signup-btn"),
-            { theme: "outline", size: "large" }
-          );
+      const container = document.getElementById("google-hidden-signup-btn");
+      if (container) {
+        (window as any).google.accounts.id.renderButton(container, {
+          theme: "outline",
+          size: "large",
+        });
+        const btn = container.querySelector("div[role=button]") as HTMLElement | null;
+        if (btn) {
+          btn.click();
+          return;
         }
-      });
+      }
+
+      (window as any).google.accounts.id.prompt();
     } else {
       setErrorMessage("Google Identity Services script is loading. Please try again.");
     }
