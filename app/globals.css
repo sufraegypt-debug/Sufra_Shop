@@ -5,3 +5,26 @@
     font-family: var(--font-poppins), 'Poppins', sans-serif !important;
   }
 }
+
+/* Page-wide scrollbar track hiding while keeping scroll functionality intact */
+html,
+body {
+  overflow-x: hidden;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE / Edge */
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none; /* Chrome, Safari, Edge */
+}
+
+/* Utility to hide scrollbar on horizontal scroll carousels */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}

@@ -331,7 +331,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
             Customize it
           </h2>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-6 mb-8 max-w-4xl">
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-6 mb-8 max-w-4xl pb-4 sm:pb-0 sm:grid sm:grid-cols-3 md:grid-cols-4 scrollbar-none">
             {product.ingredients.map((ing, idx) => {
               const isRemoved = !!removedIngredientIds[ing.id];
               const bgVariant = idx % 2 === 0 ? "bg-[#FFEF43]" : "bg-[#ED1C24]";
@@ -340,8 +340,9 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
               return (
                 <div
                   key={ing.id}
-                  className={`bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${isRemoved ? "opacity-40" : ""
-                    }`}
+                  className={`shrink-0 w-[200px] sm:w-auto snap-start bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${
+                    isRemoved ? "opacity-40" : ""
+                  }`}
                 >
                   <div
                     className={`relative w-full h-40 sm:h-44 rounded-xl flex items-center justify-center overflow-hidden ${bgVariant}`}

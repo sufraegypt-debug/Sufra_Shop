@@ -108,7 +108,7 @@ export default function MenuSection() {
           <p className="text-[#494949] font-semibold text-sm">No products available at the moment.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-4 md:pb-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-6 scrollbar-none">
           {products.map((item, index) => {
             const bgVariant = index % 2 === 0 ? "yellow" : "red";
             const badgeBg = index % 2 === 0 ? "red" : "yellow";
@@ -116,7 +116,7 @@ export default function MenuSection() {
             return (
               <div
                 key={item.id}
-                className="bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
+                className="shrink-0 w-[260px] md:w-auto snap-start bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
               >
                 {/* Food Image Wrapper */}
                 <Link href={`/products/${item.slug}`} className="block">

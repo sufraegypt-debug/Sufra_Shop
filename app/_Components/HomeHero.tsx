@@ -12,18 +12,18 @@ export default function HomeHero() {
 
         {/* Left Side: Product Showcase Image Container */}
         <div className="w-full md:w-1/2 flex items-center justify-center relative min-h-75 sm:min-h-[380px]">
-          <div className="relative w-full h-80 sm:h-100 flex items-center justify-center">
+          <div className="relative w-full h-72 sm:h-96 flex items-center justify-center">
+            <Image
+              src={Group227}
+              alt="Background graphic"
+              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-85 sm:scale-100 md:scale-115 z-0 max-w-full pointer-events-none"
+            />
             <Image
               src={MockupBox}
               alt="Sufra Bachamel Meal Kit with packaged ingredients"
               fill
               priority
-              className="object-contain object-left md:object-center scale-105 z-50"
-            />
-            <Image
-              src={Group227}
-              alt="Background graphic"
-              className="absolute scale-70 z-0 left-25 top-20 md:left-65 md:top-20 md:scale-125"
+              className="object-contain object-center scale-100 sm:scale-105 z-10"
             />
           </div>
         </div>

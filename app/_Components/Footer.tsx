@@ -5,7 +5,10 @@ import logo from "@/public/SufraLogoWhite.svg"
 import cash from "@/public/Cash.svg"
 import instapay from "@/public/Instapay.svg"
 import master from "@/public/Master.svg"
-import visa from"@/public/Visa.svg"
+import visa from "@/public/Visa.svg"
+import facebookIcon from "@/public/akar-icons_facebook-fill.svg";
+import instagramIcon from "@/public/skill-icons_instagram.svg";
+import linkedinIcon from "@/public/devicon_linkedin.svg";
 
 
 export default function Footer() {
@@ -106,7 +109,33 @@ export default function Footer() {
             </h3>
             {/* Social media icons container */}
             <div className="flex space-x-3">
-              {/* Social icons can be added here */}
+              <a
+                href="https://www.facebook.com/profile.php?id=61578422709216"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook"
+                className="w-10 h-10 bg-white rounded-xl flex items-center justify-center hover:opacity-90 transition-opacity"
+              >
+                <Image src={facebookIcon} alt="Facebook" width={22} height={22} className="object-contain" />
+              </a>
+              <a
+                href="https://www.instagram.com/sufra_egy?igsh=MWFvMTViYW9tbW9haQ=="
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram"
+                className="w-10 h-10 bg-white rounded-xl flex items-center justify-center hover:opacity-90 transition-opacity"
+              >
+                <Image src={instagramIcon} alt="Instagram" width={22} height={22} className="object-contain" />
+              </a>
+              <a
+                href="https://www.linkedin.com/company/sufra-egypt/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="LinkedIn"
+                className="w-10 h-10 bg-white rounded-xl flex items-center justify-center hover:opacity-90 transition-opacity"
+              >
+                <Image src={linkedinIcon} alt="LinkedIn" width={22} height={22} className="object-contain" />
+              </a>
             </div>
           </div>
 

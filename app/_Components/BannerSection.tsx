@@ -11,17 +11,17 @@ export default function BannerSection() {
       <div className="relative  rounded-[28px] bg-[#FFFDE3] flex flex-col md:flex-row items-stretch min-h-[380px]">
 
         {/* Top-Left Arabic Circular Stamp Badge */}
-        <div className="absolute -top-25 -left-10 md:-top-25 md:-left-10 w-50 h-36   transform -rotate-12">
+        <div className="absolute -top-10 left-0 sm:-top-16 sm:-left-4 md:-top-20 md:-left-8 w-36 h-28 sm:w-44 sm:h-32 md:w-50 md:h-36 transform -rotate-12 z-20">
           <Image src={Sticker} alt='اكلتك علي مزاجك' className='w-full' />
         </div>
 
         {/* LEFT HALF: Content Area (Light Yellow Background with Pepper Watermarks) */}
-        <div className="w-full md:w-1/2 p-8 sm:p-12 lg:p-14 flex flex-col justify-center relative z-10 pt-20 sm:pt-20 md:pt-14">
+        <div className="w-full md:w-1/2 p-8 sm:p-12 lg:p-14 flex flex-col justify-center relative z-10 pt-20 sm:pt-20 md:pt-14 overflow-hidden md:overflow-visible">
 
           {/* Subtle Background Pepper Watermark Shapes */}
 
-          <Image src={sufraicon} alt='Sufra Icon' className="hidden md:inline md:absolute right-40 md:-right-10 md:-top-10 w-58 h-50  transform -rotate-90 pointer-events-none -mr-6"></Image>
-          <Image src={sufraicon} alt='Sufra Icon' className="absolute -bottom-6 right-0 md:-right-25 w-38 h-30 md:-bottom-6 md:w-58 md:h-50   transform -rotate-5 pointer-events-none"></Image>
+          <Image src={sufraicon} alt='Sufra Icon' className="hidden md:inline md:absolute right-0 md:-top-10 w-48 h-40 transform -rotate-90 pointer-events-none"></Image>
+          <Image src={sufraicon} alt='Sufra Icon' className="absolute -bottom-4 right-0 w-32 h-26 md:w-48 md:h-40 transform -rotate-5 pointer-events-none"></Image>
 
           {/* Title Header */}
           <h2 className="text-3xl sm:text-4xl lg:text-[40px] font-black text-[#EC1C24] leading-[1.15] tracking-tight mb-4">

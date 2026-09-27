@@ -304,6 +304,24 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
     }
   };
 
+  const handleToggleIngredientRequired = async (productIngredientId: string, currentIsRequired: boolean) => {
+    try {
+      const res = await fetch(`/api/v1/admin/products/${id}/ingredients/${productIngredientId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isRequired: !currentIsRequired }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        fetchProduct();
+      } else {
+        alert(json.message || "Failed to update requirement setting.");
+      }
+    } catch (e) {
+      alert("Error updating ingredient requirement.");
+    }
+  };
+
   const handleRemoveIngredient = async (productIngredientId: string) => {
     if (!confirm("Remove this ingredient from product?")) return;
     try {
@@ -641,7 +659,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
           {/* Attach Form */}
           <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-xs">
             <h3 className="text-base font-bold text-gray-900 mb-3">Attach Ingredient to Meal Kit</h3>
-            <form onSubmit={handleAttachIngredient} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <form onSubmit={handleAttachIngredient} className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-bold text-gray-700 uppercase">Select Ingredient</label>
                 <select
@@ -679,6 +697,18 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               </div>
 
+              <div className="flex items-center pb-2">
+                <label className="flex items-center space-x-2 cursor-pointer text-xs font-bold text-gray-700 uppercase">
+                  <input
+                    type="checkbox"
+                    checked={ingredientIsRequired}
+                    onChange={(e) => setIngredientIsRequired(e.target.checked)}
+                    className="rounded text-[#E52829] focus:ring-[#E52829] w-4 h-4"
+                  />
+                  <span>Mandatory</span>
+                </label>
+              </div>
+
               <div>
                 <button
                   type="submit"
@@ -707,7 +737,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                     <th className="px-6 py-3">Ingredient</th>
                     <th className="px-6 py-3">Recipe Quantity</th>
                     <th className="px-6 py-3">Current Stock</th>
-                    <th className="px-6 py-3">Required</th>
+                    <th className="px-6 py-3">Requirement</th>
                     <th className="px-6 py-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -728,13 +758,18 @@ export default function ProductDetailPage({ params }: { params: Promise<{ id: st
                         </span>
                       </td>
                       <td className="px-6 py-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                            pi.isRequired ? "bg-amber-100 text-amber-800" : "bg-gray-100 text-gray-700"
+                        <button
+                          type="button"
+                          onClick={() => handleToggleIngredientRequired(pi.id, pi.isRequired)}
+                          className={`px-3 py-1 rounded-full text-xs font-bold cursor-pointer transition-all hover:scale-105 shadow-xs ${
+                            pi.isRequired
+                              ? "bg-amber-100 text-amber-900 hover:bg-amber-200 border border-amber-300"
+                              : "bg-emerald-100 text-emerald-900 hover:bg-emerald-200 border border-emerald-300"
                           }`}
+                          title="Click to toggle Mandatory vs Removable state"
                         >
-                          {pi.isRequired ? "Mandatory" : "Optional"}
-                        </span>
+                          {pi.isRequired ? "🔒 Mandatory" : "✂️ Removable (Optional)"}
+                        </button>
                       </td>
                       <td className="px-6 py-4 text-right">
                         <button

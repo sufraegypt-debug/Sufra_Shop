@@ -23,6 +23,7 @@ interface Product {
 
 export default function MenuPage() {
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string; slug: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProtein, setSelectedProtein] = useState("All");
@@ -30,23 +31,31 @@ export default function MenuPage() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
-  // Fetch products from backend API
+  // Fetch products and categories from backend API
   useEffect(() => {
-    async function fetchProducts() {
+    async function fetchMenuData() {
       try {
         setLoading(true);
-        const res = await fetch("/api/v1/products");
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data)) {
-          setProducts(json.data);
+        const [prodRes, catRes] = await Promise.all([
+          fetch("/api/v1/products"),
+          fetch("/api/v1/categories"),
+        ]);
+        const prodJson = await prodRes.json();
+        const catJson = await catRes.json();
+
+        if (prodJson.success && Array.isArray(prodJson.data)) {
+          setProducts(prodJson.data);
+        }
+        if (catJson.success && Array.isArray(catJson.data)) {
+          setCategories(catJson.data);
         }
       } catch (err) {
-        console.error("Failed to load products for menu page:", err);
+        console.error("Failed to load data for menu page:", err);
       } finally {
         setLoading(false);
       }
     }
-    fetchProducts();
+    fetchMenuData();
   }, []);
 
   // Handle Add to Cart via Backend API
@@ -89,10 +98,11 @@ export default function MenuPage() {
       if (!nameMatch && !descMatch) return false;
     }
 
-    // Category filter
-    if (selectedCategory !== "All" && p.category) {
-      if (selectedCategory === "Meal Kits" && p.category.slug !== "meal-kits") return false;
-      if (selectedCategory === "Pasta" && p.category.slug !== "pasta") return false;
+    // Dynamic Category filter
+    if (selectedCategory !== "All") {
+      if (!p.category) return false;
+      const catMatch = p.category.id === selectedCategory || p.category.slug === selectedCategory || p.category.name === selectedCategory;
+      if (!catMatch) return false;
     }
 
     // Price range filter
@@ -124,6 +134,10 @@ export default function MenuPage() {
     selectedProtein !== "All" ||
     selectedPriceRange !== "All" ||
     selectedCategory !== "All";
+
+  const selectedCategoryObj = categories.find(
+    (c) => c.id === selectedCategory || c.slug === selectedCategory || c.name === selectedCategory
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-white font-sans text-gray-900">
@@ -160,7 +174,7 @@ export default function MenuPage() {
           </div>
         </section>
 
-        {/* SEARCH + FILTERS ROW */}
+        {/* SEARCH + DYNAMIC FILTERS ROW */}
         <section className="flex flex-col md:flex-row items-center justify-between gap-4 mb-4">
           <div className="w-full md:w-auto flex items-center space-x-2">
             <div className="relative flex items-center w-full md:w-80">
@@ -194,8 +208,9 @@ export default function MenuPage() {
             </div>
           </div>
 
-          <div className="w-full md:w-auto flex items-center justify-start md:justify-end gap-3 flex-wrap">
-            <div className="relative">
+          {/* Horizontally scrollable filter row */}
+          <div className="w-full md:w-auto flex items-center justify-start md:justify-end gap-3 overflow-x-auto whitespace-nowrap pb-2 md:pb-0 scrollbar-none">
+            <div className="relative shrink-0">
               <select
                 value={selectedProtein}
                 onChange={(e) => setSelectedProtein(e.target.value)}
@@ -213,7 +228,7 @@ export default function MenuPage() {
               </div>
             </div>
 
-            <div className="relative">
+            <div className="relative shrink-0">
               <select
                 value={selectedPriceRange}
                 onChange={(e) => setSelectedPriceRange(e.target.value)}
@@ -231,15 +246,19 @@ export default function MenuPage() {
               </div>
             </div>
 
-            <div className="relative">
+            {/* Dynamic Category Selector */}
+            <div className="relative shrink-0">
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full pl-5 pr-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
               >
                 <option value="All">Category</option>
-                <option value="Meal Kits">Meal Kits</option>
-                <option value="Pasta">Pasta & Béchamel</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
               <div className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-500">
                 <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20">
@@ -253,24 +272,41 @@ export default function MenuPage() {
         {/* ACTIVE FILTER CHIPS */}
         <section className="mb-6">
           <div className="flex items-center flex-wrap gap-2.5 mb-2">
-            <button
-              onClick={clearAllFilters}
-              className="bg-[#FDE8E8] text-[#ED1C24] hover:bg-[#fbd0d0] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
-            >
-              <span>Clean All</span>
-              <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
-                <path
-                  fillRule="evenodd"
-                  d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            </button>
+            {hasActiveFilters && (
+              <button
+                onClick={clearAllFilters}
+                className="bg-[#FDE8E8] text-[#ED1C24] hover:bg-[#fbd0d0] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
+              >
+                <span>Clean All</span>
+                <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
+                  <path
+                    fillRule="evenodd"
+                    d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                    clipRule="evenodd"
+                  />
+                </svg>
+              </button>
+            )}
+
+            {selectedCategory !== "All" && (
+              <div className="bg-[#FDE8E8] text-[#ED1C24] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center space-x-1.5">
+                <span>{selectedCategoryObj?.name || "Category"}</span>
+                <button onClick={() => setSelectedCategory("All")} className="hover:text-red-800 cursor-pointer">
+                  <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
+                    <path
+                      fillRule="evenodd"
+                      d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </button>
+              </div>
+            )}
 
             {selectedProtein !== "All" && (
               <div className="bg-[#FDE8E8] text-[#ED1C24] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center space-x-1.5">
                 <span>{selectedProtein}</span>
-                <button onClick={() => setSelectedProtein("All")} className="hover:text-red-800">
+                <button onClick={() => setSelectedProtein("All")} className="hover:text-red-800 cursor-pointer">
                   <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
                     <path
                       fillRule="evenodd"
@@ -285,7 +321,7 @@ export default function MenuPage() {
             {selectedPriceRange !== "All" && (
               <div className="bg-[#FDE8E8] text-[#ED1C24] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center space-x-1.5">
                 <span>{selectedPriceRange}</span>
-                <button onClick={() => setSelectedPriceRange("All")} className="hover:text-red-800">
+                <button onClick={() => setSelectedPriceRange("All")} className="hover:text-red-800 cursor-pointer">
                   <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20">
                     <path
                       fillRule="evenodd"
@@ -322,7 +358,7 @@ export default function MenuPage() {
             </button>
           </div>
         ) : (
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-20">
+          <section className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 mb-20">
             {displayItems.map((item, index) => {
               const bgVariant = index % 2 === 0 ? "yellow" : "red";
               const badgeBg = index % 2 === 0 ? "red" : "yellow";

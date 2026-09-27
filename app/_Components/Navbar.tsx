@@ -73,8 +73,10 @@ export default function Navbar() {
     return parts[0][0].toUpperCase();
   };
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   return (
-    <header className="w-full bg-white relative">
+    <header className="w-full bg-white relative border-b border-gray-100">
       <nav className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
         {/* Left Side: Logo & Navigation Links */}
         <div className="flex items-center space-x-12">
@@ -100,8 +102,8 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* Right Side: Cart, Login/Avatar, and CTA Button */}
-        <div className="flex items-center space-x-6">
+        {/* Right Side: Cart, Login/Avatar, CTA Button, and Mobile Hamburger */}
+        <div className="flex items-center space-x-4 sm:space-x-6">
           {/* Cart Icon Button */}
           <Link
             href="/cart"
@@ -125,7 +127,7 @@ export default function Navbar() {
             </svg>
           </Link>
 
-          {/* Conditional Login Link / User Avatar Dropdown */}
+          {/* Conditional Login Link / User Avatar Dropdown (Stays OUTSIDE hamburger menu) */}
           {user ? (
             <div className="relative" ref={dropdownRef}>
               <button
@@ -182,8 +184,62 @@ export default function Navbar() {
           >
             Choose meal kit
           </Link>
+
+          {/* Mobile Hamburger Toggle Button */}
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle mobile menu"
+            className="md:hidden text-[#333333] hover:text-black p-1 cursor-pointer focus:outline-none"
+          >
+            {mobileMenuOpen ? (
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            ) : (
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            )}
+          </button>
         </div>
       </nav>
+
+      {/* Collapsed Mobile Menu Drawer */}
+      {mobileMenuOpen && (
+        <div className="md:hidden bg-white border-t border-gray-100 px-6 py-4 flex flex-col space-y-3 shadow-md z-40 animate-in fade-in slide-in-from-top-2 duration-150">
+          <Link
+            href="/menu"
+            onClick={() => setMobileMenuOpen(false)}
+            className="text-[#333333] hover:text-[#E52829] text-base font-semibold py-1 transition-colors"
+          >
+            View Menu
+          </Link>
+          <Link
+            href="/how-it-works"
+            onClick={() => setMobileMenuOpen(false)}
+            className="text-[#333333] hover:text-[#E52829] text-base font-semibold py-1 transition-colors"
+          >
+            How it works
+          </Link>
+          <Link
+            href="/cart"
+            onClick={() => setMobileMenuOpen(false)}
+            className="text-[#333333] hover:text-[#E52829] text-base font-semibold py-1 flex items-center justify-between transition-colors"
+          >
+            <span>Cart</span>
+            <span className="text-xs bg-[#E52829] text-white px-2 py-0.5 rounded-full font-bold">Cart</span>
+          </Link>
+          <div className="pt-2">
+            <Link
+              href="/menu"
+              onClick={() => setMobileMenuOpen(false)}
+              className="w-full inline-flex items-center justify-center border border-[#E52829] text-[#E52829] hover:bg-[#E52829] hover:text-white transition-all rounded-full px-6 py-2.5 text-sm font-medium text-center"
+            >
+              Choose meal kit
+            </Link>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
