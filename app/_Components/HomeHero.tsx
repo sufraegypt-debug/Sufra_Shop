@@ -3,7 +3,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import MockupBox from '@/public/MockupBox.svg';
 import Group227 from '@/public/Group 227.svg';
-
 export default function HomeHero() {
   return (
     <section className="w-full px-4 sm:px-6 py-6 md:py-10 max-w-7xl mx-auto">
