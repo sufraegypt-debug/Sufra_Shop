@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/middleware/authGuard";
 import { updateAddress, deleteAddress } from "@/lib/modules/addresses/addressService";
 
+export const dynamic = "force-dynamic";
+
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authUser = requireAuth(req);
   if (authUser instanceof NextResponse) return authUser;

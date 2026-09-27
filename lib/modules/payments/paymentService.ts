@@ -63,7 +63,7 @@ export async function processPaymentWebhook(payload: WebhookPaymentPayload) {
       for (const item of order.items) {
         for (const pi of item.product.ingredients) {
           if (pi.isRequired) {
-            const requiredAmount = pi.quantity * item.quantity;
+            const requiredAmount = Number(pi.quantity) * item.quantity;
             await tx.ingredient.update({
               where: { id: pi.ingredientId },
               data: {

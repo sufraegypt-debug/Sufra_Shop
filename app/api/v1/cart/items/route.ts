@@ -3,6 +3,8 @@ import { getCartSession } from "@/lib/middleware/authGuard";
 import { addItemToCart } from "@/lib/modules/cart/cartService";
 import { ZodError } from "zod";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(req: Request) {
   try {
     let { userId, sessionId } = getCartSession(req);

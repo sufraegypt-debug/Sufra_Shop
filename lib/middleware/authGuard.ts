@@ -10,7 +10,8 @@ export interface TokenPayload {
 }
 
 export function signJwtToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: "7d" });
+  const expiresIn = payload.role === "ADMIN" ? "2h" : "7d";
+  return jwt.sign(payload, JWT_SECRET, { expiresIn });
 }
 
 export function verifyJwtToken(token: string): TokenPayload | null {
@@ -62,6 +63,47 @@ export function requireAdmin(req: Request): TokenPayload | NextResponse {
     );
   }
   return authResult;
+}
+
+export async function requireAdminReAuth(req: Request): Promise<TokenPayload | NextResponse> {
+  const adminUser = requireAdmin(req);
+  if (adminUser instanceof NextResponse) return adminUser;
+
+  const passwordConfirm = req.headers.get("x-admin-password");
+  if (!passwordConfirm) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "REAUTH_REQUIRED",
+        message: "Admin password re-authentication required for destructive actions.",
+      },
+      { status: 401 }
+    );
+  }
+
+  const { prisma } = await import("@/lib/db/prisma");
+  const bcrypt = (await import("bcryptjs")).default;
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: adminUser.userId },
+  });
+
+  if (!dbUser || !dbUser.passwordHash) {
+    return NextResponse.json(
+      { success: false, error: "INVALID_CREDENTIALS", message: "User credentials not found." },
+      { status: 401 }
+    );
+  }
+
+  const isValidPassword = await bcrypt.compare(passwordConfirm, dbUser.passwordHash);
+  if (!isValidPassword) {
+    return NextResponse.json(
+      { success: false, error: "INVALID_ADMIN_PASSWORD", message: "Invalid admin password provided." },
+      { status: 401 }
+    );
+  }
+
+  return adminUser;
 }
 
 export function getCartSession(req: Request): { userId: string | null; sessionId: string | null } {

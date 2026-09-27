@@ -77,7 +77,8 @@ export async function getCartDetails(userId: string | null, sessionId: string | 
 
   let subtotal = 0;
   const formattedItems = cart.items.map((item) => {
-    const itemSubtotal = item.unitPrice * item.quantity;
+    const unitPriceNum = Number(item.unitPrice);
+    const itemSubtotal = unitPriceNum * item.quantity;
     subtotal += itemSubtotal;
 
     let parsedCustomization = [];
@@ -94,7 +95,7 @@ export async function getCartDetails(userId: string | null, sessionId: string | 
       productSlug: item.product.slug,
       imageUrl: item.product.imageUrl,
       quantity: item.quantity,
-      unitPrice: item.unitPrice,
+      unitPrice: unitPriceNum,
       customizationData: parsedCustomization,
       subtotal: itemSubtotal,
     };

@@ -10,12 +10,15 @@
   },
   "dependencies": {
     "@prisma/client": "6.4.1",
+    "@sentry/nextjs": "^11.0.0",
     "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.11.0",
     "google-auth-library": "^11.1.0",
     "jsonwebtoken": "^9.0.3",
     "next": "16.3.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "resend": "^6.30.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -28,6 +31,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
     "prisma": "6.4.1",
+    "prisma-erd-generator": "^3.2.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"

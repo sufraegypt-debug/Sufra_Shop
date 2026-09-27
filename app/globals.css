@@ -1,3 +1,7 @@
 @import "tailwindcss";
 
-
+@layer base {
+  * {
+    font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+  }
+}

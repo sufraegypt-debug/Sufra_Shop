@@ -1,10 +1,16 @@
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 generator client {
   provider = "prisma-client-js"
+}
+
+generator erd {
+  provider = "prisma-erd-generator"
+  output   = "../docs/ERD.md"
 }
 
 enum Role {
@@ -52,6 +58,45 @@ enum PaymentMethod {
   WALLET
 }
 
+enum PartnershipRequestStatus {
+  NEW
+  IN_REVIEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  REJECTED
+  CLOSED
+}
+
+enum PartnershipTypeKey {
+  EMPLOYEE_PERKS
+  STUDENT_HOUSING_UNIVERSITIES
+  HOSPITALITY_HOTELS
+  RETAIL_SUPERMARKETS
+  RESIDENTIAL_COMMUNITIES
+  CORPORATE_WORKPLACE
+  STRATEGIC_DISTRIBUTION
+}
+
+enum WalletTransactionType {
+  TOP_UP
+  ORDER_PAYMENT
+  REFUND
+  PROMO_CREDIT
+}
+
+enum WalletTransactionDirection {
+  CREDIT
+  DEBIT
+}
+
+enum WalletTransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
 model User {
   id            String       @id @default(cuid())
   fullName      String
@@ -60,14 +105,55 @@ model User {
   passwordHash  String?
   googleId      String?      @unique
   authProvider  AuthProvider @default(LOCAL)
-  emailVerified Boolean      @default(false)
-  role          Role         @default(CUSTOMER)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  emailVerified            Boolean      @default(false)
+  isSubscribedToNewsletter Boolean      @default(false)
+  role                     Role         @default(CUSTOMER)
+  isActive                 Boolean      @default(true)
+  deletedAt                DateTime?
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
 
-  carts     Cart[]
-  addresses Address[]
-  orders    Order[]
+  carts             Cart[]
+  addresses         Address[]
+  orders            Order[]
+  wallet            WalletAccount?
+  verificationCodes VerificationCode[]
+  sentEmails        SentEmail[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model WalletAccount {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  currency  String   @default("EGP")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions WalletTransaction[]
+
+  @@index([userId])
+}
+
+model WalletTransaction {
+  id             String                     @id @default(cuid())
+  walletId       String
+  amount         Decimal                    @db.Decimal(10, 2)
+  type           WalletTransactionType
+  direction      WalletTransactionDirection
+  status         WalletTransactionStatus    @default(COMPLETED)
+  referenceId    String?
+  description    String?
+  idempotencyKey String?                    @unique
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+
+  wallet WalletAccount @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@index([walletId])
+  @@index([createdAt])
 }
 
 model Category {
@@ -81,6 +167,8 @@ model Category {
   updatedAt   DateTime  @updatedAt
 
   products Product[]
+
+  @@index([slug])
 }
 
 model Product {
@@ -90,10 +178,10 @@ model Product {
   slug                String       @unique
   description         String?
   shortDescription    String?
-  basePrice           Float
+  basePrice           Decimal      @db.Decimal(10, 2)
   discountType        DiscountType @default(NONE)
-  discountValue       Float        @default(0)
-  discountedPrice     Float
+  discountValue       Decimal      @db.Decimal(10, 2) @default(0)
+  discountedPrice     Decimal      @db.Decimal(10, 2)
   imageUrl            String?
   prepTime            Int          @default(35)
   servingsDefault     Int          @default(2)
@@ -101,43 +189,70 @@ model Product {
   isActive            Boolean      @default(true)
   recipeVideoProvider String?      @default("YOUTUBE")
   recipeVideoId       String?
+  recipeVideoUrl      String?
   recipeImageUrl      String?      @default("/Resepy.png")
   recipeSteps         String?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
   category            Category                    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  images              ProductImage[]
   ingredients         ProductIngredient[]
   customizationGroups ProductCustomizationGroup[]
   cartItems           CartItem[]
   orderItems          OrderItem[]
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([isActive])
+  @@index([isFeatured])
+}
+
+model ProductImage {
+  id                 String   @id @default(cuid())
+  productId          String
+  imageUrl           String
+  cloudinaryPublicId String?
+  isPrimary          Boolean  @default(false)
+  displayOrder       Int      @default(0)
+  createdAt          DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
 }
 
 model Ingredient {
-  id            String   @id @default(cuid())
-  name          String
-  description   String?
-  unit          String   @default("g")
-  imageUrl      String?
-  stockQuantity Float    @default(0)
-  shelfLifeDays Int      @default(3)
-  isActive      Boolean  @default(true)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  name               String
+  description        String?
+  unit               String   @default("g")
+  imageUrl           String?
+  cloudinaryPublicId String?
+  stockQuantity      Decimal  @db.Decimal(10, 3) @default(0)
+  shelfLifeDays      Int      @default(3)
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   productIngredients ProductIngredient[]
+
+  @@index([name])
 }
 
 model ProductIngredient {
   id           String  @id @default(cuid())
   productId    String
   ingredientId String
-  quantity     Float
+  quantity     Decimal @db.Decimal(10, 3)
   unit         String  @default("g")
   isRequired   Boolean @default(true)
 
   product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
   ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([ingredientId])
 }
 
 model CustomizationGroup {
@@ -151,12 +266,14 @@ model CustomizationGroup {
 }
 
 model CustomizationOption {
-  id            String @id @default(cuid())
+  id            String  @id @default(cuid())
   groupId       String
   name          String
-  priceModifier Float  @default(0)
+  priceModifier Decimal @db.Decimal(10, 2) @default(0)
 
   group CustomizationGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
 }
 
 model ProductCustomizationGroup {
@@ -166,6 +283,9 @@ model ProductCustomizationGroup {
 
   product Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
   group   CustomizationGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([groupId])
 }
 
 model Cart {
@@ -177,6 +297,9 @@ model Cart {
 
   user  User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
   items CartItem[]
+
+  @@index([userId])
+  @@index([sessionId])
 }
 
 model CartItem {
@@ -184,13 +307,16 @@ model CartItem {
   cartId            String
   productId         String
   quantity          Int      @default(1)
-  unitPrice         Float
-  customizationData String   @default("[]") // JSON string of selected options
+  unitPrice         Decimal  @db.Decimal(10, 2)
+  customizationData String   @default("[]")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([cartId])
+  @@index([productId])
 }
 
 model Address {
@@ -212,27 +338,34 @@ model Address {
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   orders Order[]
+
+  @@index([userId])
 }
 
 model Order {
-  id            String        @id @default(cuid())
-  userId        String
-  addressId     String
-  orderNumber   String        @unique
-  status        OrderStatus   @default(PENDING)
-  subtotal      Float
-  deliveryFee   Float         @default(25)
-  discount      Float         @default(0)
-  total         Float
-  paymentStatus PaymentStatus @default(PENDING)
-  paymentMethod PaymentMethod @default(COD)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id                      String        @id @default(cuid())
+  userId                  String
+  addressId               String
+  orderNumber             String        @unique
+  status                  OrderStatus   @default(PENDING)
+  subtotal                Decimal       @db.Decimal(10, 2)
+  deliveryFee             Decimal       @db.Decimal(10, 2) @default(25)
+  discount                Decimal       @db.Decimal(10, 2) @default(0)
+  total                   Decimal       @db.Decimal(10, 2)
+  paymentStatus           PaymentStatus @default(PENDING)
+  paymentMethod           PaymentMethod @default(COD)
+  shippingAddressSnapshot String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
-  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User        @relation(fields: [userId], references: [id], onDelete: Restrict)
   address  Address     @relation(fields: [addressId], references: [id])
   items    OrderItem[]
   payments Payment[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model OrderItem {
@@ -241,18 +374,21 @@ model OrderItem {
   productId         String
   productName       String
   quantity          Int
-  unitPrice         Float
+  unitPrice         Decimal  @db.Decimal(10, 2)
   customizationData String   @default("[]")
-  subtotal          Float
+  subtotal          Decimal  @db.Decimal(10, 2)
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
 }
 
 model Payment {
   id            String        @id @default(cuid())
   orderId       String
-  amount        Float
+  amount        Decimal       @db.Decimal(10, 2)
   currency      String        @default("EGP")
   method        PaymentMethod
   status        PaymentStatus @default(PENDING)
@@ -263,6 +399,8 @@ model Payment {
   updatedAt     DateTime      @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
 }
 
 model NewsletterSubscriber {
@@ -271,3 +409,102 @@ model NewsletterSubscriber {
   subscribedAt DateTime @default(now())
   isActive     Boolean  @default(true)
 }
+
+model PartnershipType {
+  id           String             @id @default(cuid())
+  key          PartnershipTypeKey @unique
+  name         String
+  description  String
+  displayOrder Int                @default(0)
+  isActive     Boolean            @default(true)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  requests PartnershipRequest[]
+}
+
+model PartnershipRequest {
+  id                  String                   @id @default(cuid())
+  partnershipTypeId   String?
+  partnershipTypeKey  PartnershipTypeKey
+  organizationName    String
+  industry            String?
+  organizationSize    String?
+  organizationWebsite String?
+  contactName         String
+  jobTitle            String?
+  email               String
+  phone               String
+  city                String?
+  message             String?
+  status              PartnershipRequestStatus @default(NEW)
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  partnershipType PartnershipType? @relation(fields: [partnershipTypeId], references: [id], onDelete: SetNull)
+
+  @@index([partnershipTypeId])
+  @@index([partnershipTypeKey])
+  @@index([status])
+}
+
+enum VerificationPurpose {
+  SIGNUP_VERIFICATION
+  PASSWORD_RESET
+}
+
+model VerificationCode {
+  id          String              @id @default(cuid())
+  userId      String
+  channel     String              @default("EMAIL")
+  code        String              // hashed code
+  purpose     VerificationPurpose
+  attempts    Int                 @default(0)
+  maxAttempts Int                 @default(5)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique // e.g. "SIGNUP_VERIFICATION", "PASSWORD_RESET"
+  name      String // human-readable in admin UI
+  subject   String
+  htmlBody  String // supports {{variable}} placeholders
+  isSystem  Boolean  @default(false) // true = system transactional template
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sentEmails SentEmail[]
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+  BOUNCED
+}
+
+model SentEmail {
+  id                String      @id @default(cuid())
+  templateId        String
+  recipientUserId   String? // nullable
+  recipientEmail    String
+  status            EmailStatus @default(QUEUED)
+  providerMessageId String? // Resend message ID
+  error             String?
+  sentAt            DateTime?
+  createdAt         DateTime    @default(now())
+
+  template      EmailTemplate @relation(fields: [templateId], references: [id])
+  recipientUser User?         @relation(fields: [recipientUserId], references: [id], onDelete: SetNull)
+
+  @@index([recipientUserId])
+  @@index([status])
+}
+

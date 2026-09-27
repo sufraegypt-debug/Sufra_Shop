@@ -171,6 +171,71 @@ async function main() {
   });
 
   console.log("Featured Bachamel product & customization options created.");
+
+  // 6. Seed Partnership Types
+  const partnershipTypes = [
+    {
+      key: "EMPLOYEE_PERKS" as const,
+      name: "Employee Perks (B2B)",
+      description: "For companies that want to offer Sufra meal kits as an employee benefit.",
+      displayOrder: 1,
+    },
+    {
+      key: "STUDENT_HOUSING_UNIVERSITIES" as const,
+      name: "Student Housing & Universities",
+      description: "For universities, student housing, and educational communities.",
+      displayOrder: 2,
+    },
+    {
+      key: "HOSPITALITY_HOTELS" as const,
+      name: "Hospitality & Hotels",
+      description: "For hotels, serviced apartments, and accommodation providers.",
+      displayOrder: 3,
+    },
+    {
+      key: "RETAIL_SUPERMARKETS" as const,
+      name: "Retail & Supermarkets",
+      description: "For supermarkets, grocery retailers, and retail distribution.",
+      displayOrder: 4,
+    },
+    {
+      key: "RESIDENTIAL_COMMUNITIES" as const,
+      name: "Residential Communities",
+      description: "For compounds, residential communities, and property developers.",
+      displayOrder: 5,
+    },
+    {
+      key: "CORPORATE_WORKPLACE" as const,
+      name: "Corporate & Workplace",
+      description: "For offices, corporate communities, and business campuses.",
+      displayOrder: 6,
+    },
+    {
+      key: "STRATEGIC_DISTRIBUTION" as const,
+      name: "Strategic & Distribution Partners",
+      description: "For distribution, logistics, expansion, and ecosystem access.",
+      displayOrder: 7,
+    },
+  ];
+
+  for (const pt of partnershipTypes) {
+    await prisma.partnershipType.upsert({
+      where: { key: pt.key },
+      update: {
+        name: pt.name,
+        description: pt.description,
+        displayOrder: pt.displayOrder,
+      },
+      create: {
+        key: pt.key,
+        name: pt.name,
+        description: pt.description,
+        displayOrder: pt.displayOrder,
+      },
+    });
+  }
+
+  console.log("Partnership types seeded successfully.");
   console.log("Database seeding completed successfully!");
 }
 

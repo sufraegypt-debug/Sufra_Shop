@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/middleware/authGuard";
 import { prisma } from "@/lib/db/prisma";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request) {
   const authUser = requireAuth(req);
   if (authUser instanceof NextResponse) return authUser;

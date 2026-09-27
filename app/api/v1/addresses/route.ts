@@ -3,6 +3,8 @@ import { requireAuth } from "@/lib/middleware/authGuard";
 import { getUserAddresses, createAddress } from "@/lib/modules/addresses/addressService";
 import { ZodError } from "zod";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request) {
   const authUser = requireAuth(req);
   if (authUser instanceof NextResponse) return authUser;

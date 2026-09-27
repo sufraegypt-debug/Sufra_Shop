@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { authenticateWithGoogle } from "@/lib/modules/auth/googleAuthService";
 import { ZodError } from "zod";
 
+export const dynamic = "force-dynamic";
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();

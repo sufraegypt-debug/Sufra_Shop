@@ -1,0 +1,575 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import defaultMealImg from "@/public/Meal.svg";
+
+interface IngredientItem {
+  id: string;
+  name: string;
+  imageUrl?: string;
+  quantity: number;
+  unit: string;
+  isRequired: boolean;
+  shelfLifeDays?: number;
+  stockQuantity?: number;
+}
+
+interface ProductDetail {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string;
+  shortDescription?: string;
+  basePrice: number;
+  discountedPrice: number;
+  discountBadge?: string;
+  imageUrl?: string;
+  images?: string[];
+  prepTime?: number;
+  servingsDefault?: number;
+  ingredients?: IngredientItem[];
+  recipe?: {
+    imageUrl?: string;
+    videoProvider?: string;
+    videoId?: string;
+    videoUrl?: string;
+    isShorts?: boolean;
+    steps?: string[];
+  };
+}
+
+export default function ProductDetailClient({ slug }: { slug: string }) {
+  const router = useRouter();
+
+  // Dynamic Product Data States
+  const [product, setProduct] = useState<ProductDetail | null>(null);
+  const [recommendations, setRecommendations] = useState<ProductDetail[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [addingToCart, setAddingToCart] = useState<boolean>(false);
+  const [buyingNow, setBuyingNow] = useState<boolean>(false);
+  const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(false);
+
+  // Dynamic customization state: map of ingredientId -> removed boolean
+  const [removedIngredientIds, setRemovedIngredientIds] = useState<Record<string, boolean>>({});
+  const [addedCombo, setAddedCombo] = useState<boolean>(false);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchData() {
+      setLoading(true);
+      try {
+        // Fetch Product Details
+        const res = await fetch(`/api/v1/products/${slug}`);
+        const json = await res.json();
+
+        if (json.success && json.data) {
+          setProduct(json.data);
+        } else {
+          setProduct(null);
+        }
+
+        // Fetch Product Recommendations ("For you" section)
+        const recRes = await fetch("/api/v1/products?featured=true");
+        const recJson = await recRes.json();
+        if (recJson.success && Array.isArray(recJson.data)) {
+          setRecommendations(recJson.data.filter((p: any) => p.slug !== slug).slice(0, 4));
+        }
+      } catch (err) {
+        setProduct(null);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    if (slug) {
+      fetchData();
+    }
+  }, [slug]);
+
+  // Dynamic price calculations
+  const basePrice = product ? product.discountedPrice : 0;
+  const originalPrice = product ? product.basePrice : 0;
+  const comboAddonPrice = addedCombo ? 15 : 0;
+  const currentPrice = basePrice + comboAddonPrice;
+
+  // Recipe Video Sanitation & Safe Embedding
+  const rawVideoId = product?.recipe?.videoId;
+  const videoProvider = product?.recipe?.videoProvider || "YOUTUBE";
+  const isValidVideoId =
+    videoProvider === "YOUTUBE" &&
+    rawVideoId &&
+    typeof rawVideoId === "string" &&
+    /^[a-zA-Z0-9_-]+$/.test(rawVideoId);
+
+  // Toggle ingredient removal
+  const toggleIngredientRemoval = (id: string) => {
+    setRemovedIngredientIds((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
+
+  // Add to Cart handler via backend API
+  async function handleAddToCart(productIdToAdd?: string) {
+    setAddingToCart(true);
+    setFeedbackMsg(null);
+
+    const targetId = productIdToAdd || product?.id;
+    if (!targetId) return;
+
+    // Build dynamic customization payload from product ingredients
+    const customizationData: any[] = [];
+    if (!productIdToAdd && product?.ingredients) {
+      product.ingredients.forEach((ing) => {
+        const isRemoved = !!removedIngredientIds[ing.id];
+        customizationData.push({
+          id: ing.id,
+          name: `${ing.name} (${ing.quantity} ${ing.unit})`,
+          active: !isRemoved,
+        });
+      });
+    }
+
+    if (!productIdToAdd && addedCombo) {
+      customizationData.push({
+        id: "opt-vcola",
+        name: "V-Cola Can (330ml)",
+        priceModifier: 15,
+        active: true,
+      });
+    }
+
+    try {
+      const res = await fetch("/api/v1/cart/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: targetId,
+          quantity: 1,
+          customizationData,
+        }),
+      });
+
+      const json = await res.json();
+      if (json.success) {
+        setFeedbackMsg("Added to basket successfully!");
+        setTimeout(() => setFeedbackMsg(null), 3000);
+      } else {
+        setFeedbackMsg(json.message || "Failed to add item to basket.");
+      }
+    } catch (e) {
+      setFeedbackMsg("Network error adding to basket.");
+    } finally {
+      setAddingToCart(false);
+    }
+  }
+
+  // Buy Now handler
+  async function handleBuyNow() {
+    setBuyingNow(true);
+    await handleAddToCart();
+    setBuyingNow(false);
+    router.push("/cart");
+  }
+
+  if (loading) {
+    return (
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-20 text-center">
+        <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#ED1C24] border-t-transparent mb-4"></div>
+        <p className="text-gray-500 font-medium">Loading Sufra Meal Kit...</p>
+      </main>
+    );
+  }
+
+  if (!product) {
+    return (
+      <main className="flex-1 w-full max-w-4xl mx-auto px-4 py-20 text-center">
+        <h1 className="text-3xl font-extrabold text-gray-900 mb-4">Meal Kit Not Found</h1>
+        <p className="text-gray-500 text-sm mb-8">
+          The meal kit you are looking for does not exist or has been deactivated.
+        </p>
+        <Link
+          href="/menu"
+          className="inline-block bg-[#ED1C24] text-white font-bold text-sm px-8 py-3 rounded-full hover:bg-[#d0161d]"
+        >
+          Back to Menu
+        </Link>
+      </main>
+    );
+  }
+
+  const allImages =
+    product.images && product.images.length > 0
+      ? product.images
+      : product.imageUrl
+      ? [product.imageUrl]
+      : [];
+
+  return (
+    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12">
+      {/* Feedback Alert Toast */}
+      {feedbackMsg && (
+        <div className="fixed top-24 right-6 z-50 bg-[#ED1C24] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold animate-bounce">
+          {feedbackMsg}
+        </div>
+      )}
+
+      {/* 1. HERO SECTION & CAROUSEL */}
+      <section 
+        onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
+        onTouchEnd={(e) => {
+          if (touchStartX === null || allImages.length <= 1) return;
+          const touchEndX = e.changedTouches[0].clientX;
+          const diff = touchStartX - touchEndX;
+          if (diff > 40) {
+            setActiveImageIndex((prev) => (prev < allImages.length - 1 ? prev + 1 : 0));
+          } else if (diff < -40) {
+            setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : allImages.length - 1));
+          }
+          setTouchStartX(null);
+        }}
+        className="w-full bg-[#FFEF43] rounded-b-[40px] border-t-0 pt-8 pb-6 px-6 sm:px-12 relative flex flex-col items-center justify-between mb-8 overflow-hidden min-h-[360px] sm:min-h-[440px] select-none"
+      >
+        {/* Navigation Arrows for Carousel */}
+        {allImages.length > 1 && (
+          <>
+            <button
+              onClick={() => setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : allImages.length - 1))}
+              className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-md font-bold text-xl transition-all cursor-pointer"
+              aria-label="Previous Image"
+            >
+              ‹
+            </button>
+            <button
+              onClick={() => setActiveImageIndex((prev) => (prev < allImages.length - 1 ? prev + 1 : 0))}
+              className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-md font-bold text-xl transition-all cursor-pointer"
+              aria-label="Next Image"
+            >
+              ›
+            </button>
+          </>
+        )}
+
+        <div className="relative w-full max-w-2xl h-64 sm:h-80 md:h-[380px] flex items-center justify-center my-auto transform hover:scale-102 transition-transform duration-300">
+          <Image
+            src={allImages[activeImageIndex] || defaultMealImg}
+            alt={product.name}
+            width={500}
+            height={380}
+            priority
+            className="object-contain max-h-full max-w-full drop-shadow-xs scale-110 sm:scale-125 transition-opacity duration-300"
+          />
+        </div>
+
+        {/* Carousel Dot Indicators */}
+        {allImages.length > 1 && (
+          <div className="flex items-center space-x-2 mt-4 mb-1 z-10">
+            {allImages.map((_, idx) => (
+              <button
+                key={idx}
+                onClick={() => setActiveImageIndex(idx)}
+                className={`rounded-full transition-all cursor-pointer ${
+                  activeImageIndex === idx ? "bg-[#333333] w-3 h-3" : "bg-[#333333]/40 w-2 h-2"
+                }`}
+                aria-label={`Go to slide ${idx + 1}`}
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 2. PRODUCT INFO & ACTIONS */}
+      <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start mb-12">
+        <div className="md:col-span-7">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-2">
+            {product.name}
+          </h1>
+          <p className="text-[#494949] text-base sm:text-lg font-normal leading-relaxed mb-4 max-w-lg">
+            {product.shortDescription || product.description || "Authentic Egyptian meal kit."}
+          </p>
+
+          <div className="flex items-baseline space-x-3">
+            <span className="text-2xl sm:text-3xl font-medium text-[#111111] tracking-tight">
+              {currentPrice} EGP
+            </span>
+            {originalPrice > currentPrice && (
+              <span className="text-lg sm:text-xl font-medium text-[#ED1C24] line-through">
+                {originalPrice}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="md:col-span-5 flex flex-col space-y-3 sm:space-y-4 pt-1">
+          <button
+            onClick={handleBuyNow}
+            disabled={buyingNow}
+            className="w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base sm:text-lg font-bold py-3.5 px-6 rounded-full transition-all flex items-center justify-center cursor-pointer text-center shadow-xs"
+          >
+            {buyingNow ? "Processing..." : "Buy Now"}
+          </button>
+
+          <button
+            onClick={() => handleAddToCart()}
+            disabled={addingToCart}
+            className="w-full bg-white border border-[#ED1C24] hover:bg-red-50 active:scale-[0.99] text-[#ED1C24] text-base sm:text-lg font-bold py-3.5 px-6 rounded-full transition-all flex items-center justify-center cursor-pointer text-center"
+          >
+            {addingToCart ? "Adding..." : "Add To Basket"}
+          </button>
+        </div>
+      </section>
+
+      {/* 3. DYNAMIC INGREDIENTS CUSTOMIZATION SECTION */}
+      {product.ingredients && product.ingredients.length > 0 && (
+        <section className="mb-14">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-6 tracking-tight">
+            Customize it
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-6 mb-8 max-w-4xl">
+            {product.ingredients.map((ing, idx) => {
+              const isRemoved = !!removedIngredientIds[ing.id];
+              const bgVariant = idx % 2 === 0 ? "bg-[#FFEF43]" : "bg-[#ED1C24]";
+              const textColor = idx % 2 === 0 ? "text-black" : "text-white";
+
+              return (
+                <div
+                  key={ing.id}
+                  className={`bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${isRemoved ? "opacity-40" : ""
+                    }`}
+                >
+                  <div
+                    className={`relative w-full h-40 sm:h-44 rounded-xl flex items-center justify-center overflow-hidden ${bgVariant}`}
+                  >
+                    {!ing.isRequired && (
+                      <button
+                        onClick={() => toggleIngredientRemoval(ing.id)}
+                        className="absolute top-2.5 right-2.5 w-6 h-6 rounded-md bg-white text-[#ED1C24] font-bold flex items-center justify-center text-xs shadow-xs z-10 hover:bg-gray-50 cursor-pointer"
+                        title={isRemoved ? "Restore Ingredient" : "Remove Ingredient"}
+                      >
+                        {isRemoved ? "✓" : "✕"}
+                      </button>
+                    )}
+                    <div className="relative w-full h-full p-2 flex items-center justify-center">
+                      {ing.imageUrl ? (
+                        <Image
+                          src={ing.imageUrl}
+                          alt={ing.name}
+                          fill
+                          sizes="(max-width: 640px) 100vw, 250px"
+                          className="object-contain p-2"
+                        />
+                      ) : (
+                        <span className={`text-xl font-extrabold ${textColor} text-center px-2`}>
+                          {ing.name}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="px-1 text-left mt-2">
+                    <p className="text-sm font-bold text-[#111111] leading-tight mb-0.5">
+                      {ing.name}
+                    </p>
+                    <p className="text-xs text-[#494949] font-medium">
+                      Amount: {ing.quantity} {ing.unit}
+                    </p>
+                    {ing.isRequired && (
+                      <span className="text-[10px] font-bold text-gray-400 block mt-0.5">
+                        Required
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Combo Add-on Option */}
+          <div className="mt-8 mb-4">
+            <h3 className="text-base sm:text-lg font-medium text-[#494949]">Add Combo (+15 EGP)</h3>
+          </div>
+
+          <div className="w-full max-w-[210px]">
+            <div
+              onClick={() => setAddedCombo(!addedCombo)}
+              className={`bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs cursor-pointer transition-all hover:shadow-sm ${addedCombo ? "ring-2 ring-[#ED1C24]" : ""
+                }`}
+            >
+              <div className="relative w-full h-56 sm:h-64 rounded-xl flex items-center justify-center overflow-hidden bg-[#2D73C5]">
+                <div className="relative w-full h-full p-2 flex items-center justify-center">
+                  <Image
+                    src="/details/v_cola.svg"
+                    alt="V-Cola Can"
+                    width={140}
+                    height={180}
+                    className="object-contain max-h-full max-w-full"
+                  />
+                </div>
+              </div>
+              <div className="px-1 text-left mt-2">
+                <p className="text-sm font-bold text-[#111111]">V-Cola Can</p>
+                <p className="text-xs text-gray-500 font-medium">330 ml (+15 EGP)</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 4. RECIPE SECTION */}
+      <section className="mb-14">
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-6 tracking-tight">
+          Recipe Guide
+        </h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+          {isPlayingVideo && isValidVideoId ? (
+            <div
+              className={`md:col-span-5 relative rounded-3xl overflow-hidden shadow-xs mx-auto md:mx-0 w-full bg-black border border-gray-100 flex items-center justify-center ${
+                product.recipe?.isShorts
+                  ? "aspect-[9/16] max-w-[280px]"
+                  : "aspect-video max-w-md"
+              }`}
+            >
+              <iframe
+                src={`https://www.youtube.com/embed/${encodeURIComponent(rawVideoId)}?autoplay=1`}
+                title="Recipe Video"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
+            </div>
+          ) : (
+            <div className="md:col-span-5 relative rounded-3xl overflow-hidden shadow-xs aspect-[4/5] max-w-sm mx-auto md:mx-0 w-full bg-gray-100 border border-gray-100 flex items-center justify-center">
+              <Image
+                src={product.recipe?.imageUrl || "/Resepy.png"}
+                alt={`${product.name} Recipe Steps`}
+                fill
+                sizes="(max-width: 768px) 100vw, 400px"
+                className="object-cover"
+              />
+              {isValidVideoId && (
+                <button
+                  onClick={() => setIsPlayingVideo(true)}
+                  className="absolute z-10 w-16 h-16 bg-[#FFEF43] hover:bg-[#FFEF43] rounded-full flex items-center justify-center shadow-md cursor-pointer hover:scale-105 transition-transform"
+                  aria-label="Play recipe video"
+                >
+                  <Image src="/details/play.svg" alt="Play Recipe Video" width={40} height={40} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="md:col-span-7 flex flex-col space-y-4 pl-0 md:pl-4">
+            {(product.recipe?.steps && product.recipe.steps.length > 0
+              ? product.recipe.steps
+              : [
+                  "Unbox fresh ingredients and prepare cooking utensils.",
+                  "Follow pre-measured sauce & protein prep instructions.",
+                  `Bake/cook according to specified prep time (${product.prepTime || 35} mins).`,
+                ]
+            ).map((stepText, idx) => (
+              <div key={idx} className="flex items-center space-x-4">
+                <span className="w-10 h-10 rounded-full bg-[#FFEF43] text-black font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
+                  {idx + 1}
+                </span>
+                <p className="text-sm font-semibold text-gray-800">{stepText}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. RECOMMENDATIONS SECTION */}
+      {recommendations.length > 0 && (
+        <section className="mb-10">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-6 tracking-tight">
+            For you
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {recommendations.map((item, index) => {
+              const bgVariant = index % 2 === 0 ? "yellow" : "red";
+              const badgeBg = index % 2 === 0 ? "red" : "yellow";
+
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200"
+                >
+                  <Link href={`/products/${item.slug}`} className="block">
+                    <div
+                      className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
+                        }`}
+                    >
+                      <div
+                        className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
+                          }`}
+                      >
+                        {item.discountBadge || "20%"}
+                      </div>
+
+                      <div className="relative w-36 h-28 flex items-center justify-center transform hover:scale-105 transition-transform duration-300">
+                        <Image
+                          src={item.imageUrl || defaultMealImg}
+                          alt={item.name}
+                          width={140}
+                          height={110}
+                          className="object-contain max-h-full"
+                        />
+                      </div>
+                    </div>
+                  </Link>
+
+                  <div className="px-1 flex-1 flex flex-col justify-between">
+                    <div>
+                      <Link href={`/products/${item.slug}`}>
+                        <h3 className="text-xl font-bold text-gray-900 leading-tight mb-1 hover:text-[#ED1C24]">
+                          {item.name}
+                        </h3>
+                      </Link>
+                      <p className="text-xs text-[#494949] font-medium mb-3 line-clamp-2">
+                        {item.shortDescription || "Authentic Egyptian meal kit."}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="flex items-center space-x-1.5">
+                        <span className="text-sm font-extrabold text-gray-900">
+                          {item.discountedPrice} EGP
+                        </span>
+                        <span className="text-xs font-bold text-[#ED1C24] line-through">
+                          {item.basePrice}
+                        </span>
+                      </div>
+
+                      <button
+                        onClick={() => handleAddToCart(item.id)}
+                        aria-label="Add to cart"
+                        className="w-7 h-7 rounded-lg bg-[#ED1C24] text-white flex items-center justify-center hover:bg-[#d0161d] active:scale-95 transition-all shadow-xs cursor-pointer"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          className="h-4 w-4 stroke-3"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

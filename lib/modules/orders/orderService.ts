@@ -55,14 +55,14 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
   for (const cartItem of cart.items) {
     for (const pi of cartItem.product.ingredients) {
       if (pi.isRequired) {
-        const requiredAmount = pi.quantity * cartItem.quantity;
+        const requiredAmount = Number(pi.quantity) * cartItem.quantity;
         const ingId = pi.ingredientId;
 
         if (!ingredientRequirements[ingId]) {
           ingredientRequirements[ingId] = {
             name: pi.ingredient.name,
             required: 0,
-            available: pi.ingredient.stockQuantity,
+            available: Number(pi.ingredient.stockQuantity),
           };
         }
 
@@ -82,14 +82,15 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
   // 4. Calculate Order Subtotal & Total
   let subtotal = 0;
   const orderItemsData = cart.items.map((item) => {
-    const itemSubtotal = item.unitPrice * item.quantity;
+    const unitPriceNum = Number(item.unitPrice);
+    const itemSubtotal = unitPriceNum * item.quantity;
     subtotal += itemSubtotal;
 
     return {
       productId: item.productId,
       productName: item.product.name,
       quantity: item.quantity,
-      unitPrice: item.unitPrice,
+      unitPrice: unitPriceNum,
       customizationData: item.customizationData,
       subtotal: itemSubtotal,
     };

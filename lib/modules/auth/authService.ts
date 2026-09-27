@@ -15,26 +15,36 @@ export const LoginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+import { sendVerificationCode } from "@/lib/modules/auth/verificationService";
+
 export async function registerUser(input: z.infer<typeof RegisterSchema>) {
   const validated = RegisterSchema.parse(input);
+  const normalizedEmail = validated.email.toLowerCase();
 
   const existing = await prisma.user.findUnique({
-    where: { email: validated.email.toLowerCase() },
+    where: { email: normalizedEmail },
   });
 
   if (existing) {
     throw new Error("EMAIL_EXISTS");
   }
 
+  // Check if email previously subscribed to newsletter
+  const newsletterSub = await prisma.newsletterSubscriber.findUnique({
+    where: { email: normalizedEmail },
+  });
+  const isSubscribedToNewsletter = !!(newsletterSub && newsletterSub.isActive);
+
   const passwordHash = await bcrypt.hash(validated.password, 10);
 
   const user = await prisma.user.create({
     data: {
       fullName: validated.fullName,
-      email: validated.email.toLowerCase(),
+      email: normalizedEmail,
       phone: validated.phone || null,
       passwordHash,
       role: "CUSTOMER",
+      isSubscribedToNewsletter,
     },
     select: {
       id: true,
@@ -42,9 +52,18 @@ export async function registerUser(input: z.infer<typeof RegisterSchema>) {
       email: true,
       phone: true,
       role: true,
+      emailVerified: true,
+      isSubscribedToNewsletter: true,
       createdAt: true,
     },
   });
+
+  // Automatically dispatch signup verification email code
+  try {
+    await sendVerificationCode(user.id, "SIGNUP_VERIFICATION");
+  } catch (err) {
+    console.error("[Register] Failed to send verification email on signup:", err);
+  }
 
   const payload: TokenPayload = {
     userId: user.id,

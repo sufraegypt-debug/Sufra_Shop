@@ -6,24 +6,57 @@ export interface ProductFilterOptions {
   search?: string;
 }
 
-export function calculateProductPrices(basePrice: number, discountType: string, discountValue: number) {
-  let discountedPrice = basePrice;
+export function calculateProductPrices(basePrice: number | any, discountType: string, discountValue: number | any) {
+  const base = typeof basePrice === "number" ? basePrice : Number(basePrice);
+  const discount = typeof discountValue === "number" ? discountValue : Number(discountValue);
+
+  let discountedPrice = base;
   let discountBadge = "";
 
-  if (discountType === "PERCENTAGE" && discountValue > 0) {
-    discountedPrice = Math.max(0, basePrice - (basePrice * discountValue) / 100);
-    discountBadge = `${Math.round(discountValue)}%`;
-  } else if (discountType === "FIXED" && discountValue > 0) {
-    discountedPrice = Math.max(0, basePrice - discountValue);
-    const percentage = Math.round((discountValue / basePrice) * 100);
+  if (discountType === "PERCENTAGE" && discount > 0) {
+    discountedPrice = Math.max(0, base - (base * discount) / 100);
+    discountBadge = `${Math.round(discount)}%`;
+  } else if (discountType === "FIXED" && discount > 0) {
+    discountedPrice = Math.max(0, base - discount);
+    const percentage = Math.round((discount / base) * 100);
     discountBadge = `${percentage}%`;
   }
 
   return {
-    basePrice,
+    basePrice: base,
     discountedPrice,
     discountBadge,
   };
+}
+
+export function parseYouTubeVideo(urlOrId?: string | null) {
+  if (!urlOrId) return { videoId: null, isShorts: false };
+
+  const str = urlOrId.trim();
+
+  const shortsMatch = str.match(/(?:youtube\.com\/shorts\/|youtu\.be\/shorts\/)([a-zA-Z0-9_-]{11})/);
+  if (shortsMatch) {
+    return { videoId: shortsMatch[1], isShorts: true };
+  }
+
+  const watchMatch = str.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  if (watchMatch) {
+    return { videoId: watchMatch[1], isShorts: false };
+  }
+
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) {
+    return { videoId: str, isShorts: false };
+  }
+
+  return { videoId: null, isShorts: false };
+}
+
+export function optimizeCloudinaryUrl(url?: string | null, width = 600): string | null {
+  if (!url) return null;
+  if (!url.includes("res.cloudinary.com") || url.includes("f_auto,q_auto")) {
+    return url;
+  }
+  return url.replace("/upload/", `/upload/f_auto,q_auto,w_${width}/`);
 }
 
 export async function getProducts(options: ProductFilterOptions = {}) {
@@ -39,8 +72,8 @@ export async function getProducts(options: ProductFilterOptions = {}) {
 
   if (options.search) {
     where.OR = [
-      { name: { contains: options.search } },
-      { description: { contains: options.search } },
+      { name: { contains: options.search, mode: "insensitive" } },
+      { description: { contains: options.search, mode: "insensitive" } },
     ];
   }
 
@@ -74,7 +107,7 @@ export async function getProducts(options: ProductFilterOptions = {}) {
     // Compute ingredient stock availability
     let isOutOfStock = false;
     for (const item of product.ingredients) {
-      if (item.isRequired && item.ingredient.stockQuantity < item.quantity) {
+      if (item.isRequired && Number(item.ingredient.stockQuantity) < Number(item.quantity)) {
         isOutOfStock = true;
         break;
       }
@@ -88,10 +121,10 @@ export async function getProducts(options: ProductFilterOptions = {}) {
       shortDescription: product.shortDescription,
       basePrice: priceInfo.basePrice,
       discountType: product.discountType,
-      discountValue: product.discountValue,
+      discountValue: Number(product.discountValue),
       discountedPrice: priceInfo.discountedPrice,
       discountBadge: priceInfo.discountBadge,
-      imageUrl: product.imageUrl,
+      imageUrl: optimizeCloudinaryUrl(product.imageUrl, 600),
       prepTime: product.prepTime,
       servingsDefault: product.servingsDefault,
       isFeatured: product.isFeatured,
@@ -100,11 +133,12 @@ export async function getProducts(options: ProductFilterOptions = {}) {
       ingredients: product.ingredients.map((pi) => ({
         id: pi.ingredient.id,
         name: pi.ingredient.name,
-        quantity: pi.quantity,
+        imageUrl: optimizeCloudinaryUrl(pi.ingredient.imageUrl, 300),
+        quantity: Number(pi.quantity),
         unit: pi.unit,
         isRequired: pi.isRequired,
         shelfLifeDays: pi.ingredient.shelfLifeDays,
-        stockQuantity: pi.ingredient.stockQuantity,
+        stockQuantity: Number(pi.ingredient.stockQuantity),
       })),
       customizationGroups: product.customizationGroups.map((cg) => ({
         id: cg.group.id,
@@ -114,7 +148,7 @@ export async function getProducts(options: ProductFilterOptions = {}) {
         options: cg.group.options.map((opt) => ({
           id: opt.id,
           name: opt.name,
-          priceModifier: opt.priceModifier,
+          priceModifier: Number(opt.priceModifier),
         })),
       })),
     };
@@ -129,6 +163,7 @@ export async function getProductByIdOrSlug(identifier: string) {
     },
     include: {
       category: { select: { id: true, name: true, slug: true } },
+      images: { orderBy: { displayOrder: "asc" } },
       ingredients: { include: { ingredient: true } },
       customizationGroups: {
         include: {
@@ -148,7 +183,7 @@ export async function getProductByIdOrSlug(identifier: string) {
 
   let isOutOfStock = false;
   for (const item of product.ingredients) {
-    if (item.isRequired && item.ingredient.stockQuantity < item.quantity) {
+    if (item.isRequired && Number(item.ingredient.stockQuantity) < Number(item.quantity)) {
       isOutOfStock = true;
       break;
     }
@@ -162,10 +197,13 @@ export async function getProductByIdOrSlug(identifier: string) {
     shortDescription: product.shortDescription,
     basePrice: priceInfo.basePrice,
     discountType: product.discountType,
-    discountValue: product.discountValue,
+    discountValue: Number(product.discountValue),
     discountedPrice: priceInfo.discountedPrice,
     discountBadge: priceInfo.discountBadge,
-    imageUrl: product.imageUrl,
+    imageUrl: optimizeCloudinaryUrl(product.imageUrl, 800),
+    images: product.images.length > 0
+      ? product.images.map((img) => optimizeCloudinaryUrl(img.imageUrl, 800)!)
+      : (product.imageUrl ? [optimizeCloudinaryUrl(product.imageUrl, 800)!] : []),
     prepTime: product.prepTime,
     servingsDefault: product.servingsDefault,
     isFeatured: product.isFeatured,
@@ -174,11 +212,12 @@ export async function getProductByIdOrSlug(identifier: string) {
     ingredients: product.ingredients.map((pi) => ({
       id: pi.ingredient.id,
       name: pi.ingredient.name,
-      quantity: pi.quantity,
+      imageUrl: optimizeCloudinaryUrl(pi.ingredient.imageUrl, 300),
+      quantity: Number(pi.quantity),
       unit: pi.unit,
       isRequired: pi.isRequired,
       shelfLifeDays: pi.ingredient.shelfLifeDays,
-      stockQuantity: pi.ingredient.stockQuantity,
+      stockQuantity: Number(pi.ingredient.stockQuantity),
     })),
     customizationGroups: product.customizationGroups.map((cg) => ({
       id: cg.group.id,
@@ -188,13 +227,25 @@ export async function getProductByIdOrSlug(identifier: string) {
       options: cg.group.options.map((opt) => ({
         id: opt.id,
         name: opt.name,
-        priceModifier: opt.priceModifier,
+        priceModifier: Number(opt.priceModifier),
       })),
     })),
     recipe: {
       imageUrl: product.recipeImageUrl || "/Resepy.png",
       videoProvider: product.recipeVideoProvider || "YOUTUBE",
-      videoId: product.recipeVideoId || null,
+      videoId: parseYouTubeVideo(product.recipeVideoUrl || product.recipeVideoId).videoId,
+      videoUrl: product.recipeVideoUrl || null,
+      isShorts: parseYouTubeVideo(product.recipeVideoUrl || product.recipeVideoId).isShorts,
+      steps: (() => {
+        if (!product.recipeSteps) return [];
+        try {
+          const parsed = JSON.parse(product.recipeSteps);
+          if (Array.isArray(parsed)) return parsed.map((s) => String(s));
+          return product.recipeSteps.split("\n").filter((s) => s.trim().length > 0);
+        } catch (e) {
+          return product.recipeSteps.split("\n").filter((s) => s.trim().length > 0);
+        }
+      })(),
     },
   };
 }

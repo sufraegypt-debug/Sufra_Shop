@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/middleware/authGuard";
 import { getOrderDetails } from "@/lib/modules/orders/orderService";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const authUser = requireAuth(req);
   if (authUser instanceof NextResponse) return authUser;

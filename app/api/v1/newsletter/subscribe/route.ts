@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { z } from "zod";
 
+export const dynamic = "force-dynamic";
+
 const SubscribeSchema = z.object({
   email: z.string().email("Invalid email address"),
 });

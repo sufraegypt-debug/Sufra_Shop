@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getProductByIdOrSlug } from "@/lib/modules/products/productService";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;

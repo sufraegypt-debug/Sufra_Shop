@@ -1,29 +1,98 @@
-import React from 'react';
-import Link from 'next/link';
- import Image from 'next/image';
-import logo from '@/public/sufraLogoRed.svg'
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import logo from "@/public/sufraLogoRed.svg";
+
+interface UserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+}
+
 export default function Navbar() {
+  const router = useRouter();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    async function checkAuth() {
+      try {
+        const res = await fetch("/api/v1/auth/me");
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) {
+            setUser(json.data);
+          } else {
+            setUser(null);
+          }
+        } else {
+          setUser(null);
+        }
+      } catch (e) {
+        setUser(null);
+      }
+    }
+
+    checkAuth();
+  }, []);
+
+  // Close dropdown on click outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+    } catch (e) {
+      console.error("Logout failed", e);
+    }
+    setUser(null);
+    setDropdownOpen(false);
+    router.push("/");
+    router.refresh();
+  };
+
+  const getInitials = (name: string) => {
+    if (!name) return "U";
+    const parts = name.trim().split(" ");
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return parts[0][0].toUpperCase();
+  };
+
   return (
-    <header className="w-full bg-white ">
+    <header className="w-full bg-white relative">
       <nav className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-        
         {/* Left Side: Logo & Navigation Links */}
         <div className="flex items-center space-x-12">
           {/* Logo Placeholder */}
           <Link href="/" className="flex items-center">
-            <Image height={60} src={logo} alt="Sufra Logo" ></Image>
+            <Image height={60} src={logo} alt="Sufra Logo" />
           </Link>
 
           {/* Nav Links */}
           <div className="hidden md:flex items-center space-x-8">
-            <Link 
-              href="/menu" 
+            <Link
+              href="/menu"
               className="text-[#333333] hover:text-black text-[15px] font-medium transition-colors"
             >
               View Menu
             </Link>
-            <Link 
-              href="/how-it-works" 
+            <Link
+              href="/how-it-works"
               className="text-[#333333] hover:text-black text-[15px] font-medium transition-colors"
             >
               How it works
@@ -31,48 +100,89 @@ export default function Navbar() {
           </div>
         </div>
 
-        {/* Right Side: Cart, Login, and CTA Button */}
+        {/* Right Side: Cart, Login/Avatar, and CTA Button */}
         <div className="flex items-center space-x-6">
           {/* Cart Icon Button */}
-          <Link 
-            href="/cart" 
-            aria-label="Shopping Cart" 
+          <Link
+            href="/cart"
+            aria-label="Shopping Cart"
             className="text-[#333333] hover:text-black transition-colors p-1"
           >
-            <svg 
-              xmlns="http://www.w3.org/2000/svg" 
-              width="20" 
-              height="20" 
-              viewBox="0 0 24 24" 
-              fill="none" 
-              stroke="currentColor" 
-              strokeWidth="2" 
-              strokeLinecap="round" 
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <circle cx="8" cy="21" r="1"/>
-              <circle cx="19" cy="21" r="1"/>
-              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
+              <circle cx="8" cy="21" r="1" />
+              <circle cx="19" cy="21" r="1" />
+              <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
             </svg>
           </Link>
 
-          {/* Login Link */}
-          <Link 
-            href="/login" 
-            className="text-[#333333] hover:text-black text-[15px] font-medium transition-colors"
-          >
-            Login
-          </Link>
+          {/* Conditional Login Link / User Avatar Dropdown */}
+          {user ? (
+            <div className="relative" ref={dropdownRef}>
+              <button
+                onClick={() => setDropdownOpen(!dropdownOpen)}
+                className="w-9 h-9 rounded-full bg-[#E52829] text-white font-bold text-sm flex items-center justify-center cursor-pointer shadow-xs hover:opacity-90 transition-all border-2 border-white focus:outline-none"
+                aria-label="User account menu"
+                title={user.fullName}
+              >
+                {getInitials(user.fullName)}
+              </button>
+
+              {dropdownOpen && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+                  <div className="px-4 py-2 border-b border-gray-100">
+                    <p className="text-sm font-bold text-gray-900 truncate">{user.fullName}</p>
+                    <p className="text-xs text-gray-500 truncate">{user.email}</p>
+                  </div>
+                  <button
+                    onClick={handleLogout}
+                    className="w-full text-left px-4 py-2 text-sm font-medium text-[#E52829] hover:bg-red-50 transition-colors flex items-center space-x-2 cursor-pointer"
+                  >
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="h-4 w-4"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1m0-10V5"
+                      />
+                    </svg>
+                    <span>Log out</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className="text-[#333333] hover:text-black text-[15px] font-medium transition-colors"
+            >
+              Login
+            </Link>
+          )}
 
           {/* CTA Button */}
-          <Link 
-            href="/choose-meal-kit" 
+          <Link
+            href="/menu"
             className="hidden md:inline-flex items-center justify-center border border-[#E52829] text-[#E52829] hover:bg-[#E52829] hover:text-white transition-all rounded-full px-6 py-2.5 text-[15px] font-medium"
           >
             Choose meal kit
           </Link>
         </div>
-
       </nav>
     </header>
   );

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getCartSession } from "@/lib/middleware/authGuard";
 import { updateCartItem, removeCartItem } from "@/lib/modules/cart/cartService";
 
+export const dynamic = "force-dynamic";
+
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
