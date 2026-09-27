@@ -84,9 +84,7 @@ export default function LoginClient() {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const googleClientId =
-      process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
-      "470620692124-i6o8j63pv4ngpldivaqvkcs4r1on30cu.apps.googleusercontent.com";
+    const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
     if (!googleClientId) {
       setErrorMessage("Google Sign-In is not configured in this environment.");

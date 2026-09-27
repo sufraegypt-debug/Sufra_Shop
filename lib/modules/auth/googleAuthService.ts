@@ -3,9 +3,6 @@ import { signJwtToken, TokenPayload } from "@/lib/middleware/authGuard";
 import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
 
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "sufra-google-client-id-placeholder";
-const client = new OAuth2Client(GOOGLE_CLIENT_ID);
-
 export interface GoogleProfile {
   googleId: string;
   email: string;
@@ -51,9 +48,16 @@ export async function verifyGoogleIdToken(
 
   // Live OAuth2 ID Token Verification
   try {
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      throw new Error("MISSING_GOOGLE_CLIENT_ID: NEXT_PUBLIC_GOOGLE_CLIENT_ID environment variable is not configured");
+    }
+
+    const client = new OAuth2Client(clientId);
+
     const ticket = await client.verifyIdToken({
       idToken,
-      audience: GOOGLE_CLIENT_ID,
+      audience: clientId,
     });
 
     const payload = ticket.getPayload();

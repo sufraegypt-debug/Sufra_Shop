@@ -11,10 +11,30 @@ const API_LIMIT = 100;       // Max 100 requests per minute for general API endp
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  const origin = req.headers.get("origin") || "";
+  const allowedOrigins = ["https://sufra.site", "https://www.sufra.site", "http://localhost:3000"];
+  const isAllowedOrigin = allowedOrigins.includes(origin);
+
+  // Handle OPTIONS preflight requests
+  if (req.method === "OPTIONS") {
+    const response = new NextResponse(null, { status: 204 });
+    if (isAllowedOrigin) {
+      response.headers.set("Access-Control-Allow-Origin", origin);
+      response.headers.set("Access-Control-Allow-Credentials", "true");
+      response.headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+      response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, x-admin-password, x-session-id");
+    }
+    return response;
+  }
 
   // Only apply rate limiting to /api/v1/*
   if (!pathname.startsWith("/api/v1")) {
-    return NextResponse.next();
+    const res = NextResponse.next();
+    if (isAllowedOrigin) {
+      res.headers.set("Access-Control-Allow-Origin", origin);
+      res.headers.set("Access-Control-Allow-Credentials", "true");
+    }
+    return res;
   }
 
   // Get client IP address
@@ -51,9 +71,12 @@ export function middleware(req: NextRequest) {
   }
 
   validTimestamps.push(now);
-  rateLimitMap.set(key, validTimestamps);
-
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (isAllowedOrigin) {
+    response.headers.set("Access-Control-Allow-Origin", origin);
+    response.headers.set("Access-Control-Allow-Credentials", "true");
+  }
+  return response;
 }
 
 export const config = {
