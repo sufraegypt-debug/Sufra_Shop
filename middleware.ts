@@ -8,18 +8,6 @@ const WINDOW_MS = 60 * 1000; // 1 minute window
 const AUTH_LIMIT = 10;       // Max 10 attempts per minute for auth endpoints
 const API_LIMIT = 100;       // Max 100 requests per minute for general API endpoints
 
-// Clean up stale entries every 5 minutes to prevent memory leak
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, timestamps] of rateLimitMap.entries()) {
-    const validTimestamps = timestamps.filter((ts) => now - ts < WINDOW_MS);
-    if (validTimestamps.length === 0) {
-      rateLimitMap.delete(ip);
-    } else {
-      rateLimitMap.set(ip, validTimestamps);
-    }
-  }
-}, 5 * 60 * 1000);
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
