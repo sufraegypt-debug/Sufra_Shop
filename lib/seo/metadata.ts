@@ -31,6 +31,14 @@ export function constructMetadata({
     title: fullTitle,
     description,
     metadataBase: new URL(SITE_URL),
+    icons: {
+      icon: [
+        { url: "/logoo.svg", type: "image/svg+xml" },
+        { url: "/logoo.png", type: "image/png" },
+      ],
+      shortcut: "/logoo.svg",
+      apple: "/logoo.png",
+    },
     alternates: {
       canonical: url,
     },

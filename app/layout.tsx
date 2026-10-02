@@ -32,6 +32,9 @@ export default function RootLayout({
       className={`${poppins.variable} ${poppins.className} h-full antialiased`}
     >
       <head>
+        <link rel="icon" href="/logoo.svg" type="image/svg+xml" />
+        <link rel="alternate icon" href="/logoo.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/logoo.png" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}

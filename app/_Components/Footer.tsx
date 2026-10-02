@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
- import Image from 'next/image';
+import Image from 'next/image';
 import logo from "@/public/SufraLogoWhite.svg"
 import cash from "@/public/Cash.svg"
 import instapay from "@/public/Instapay.svg"
@@ -17,12 +17,12 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto">
         {/* Top Grid Section */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 items-start mb-16">
-          
+
           {/* Column 1: Logo & Nav Links */}
           <div className="flex flex-col space-y-6">
             {/* Logo Placeholder */}
             <Link href="/" className="inline-block">
-             <Image src={logo} alt="Sufra Logo" ></Image>
+              <Image src={logo} alt="Sufra Logo" ></Image>
             </Link>
 
             <ul className="space-y-3 text-[17px] font-normal pt-2">
@@ -74,6 +74,12 @@ export default function Footer() {
                 <Link href="/sustainability" className="hover:opacity-80 transition-opacity">
                   Sustainability
                 </Link>
+
+              </li>
+              <li>
+                <Link href="/terms" className="hover:opacity-80 transition-opacity">
+                  Terms & Conditions
+                </Link>
               </li>
             </ul>
           </div>
@@ -83,22 +89,22 @@ export default function Footer() {
             <h3 className="text-[20px] font-bold mb-5 tracking-wide">
               Payment Methods
             </h3>
-            
+
             <div className="grid grid-cols-2 gap-2 max-w-35">
               {/* Mastercard */}
-                <Image src={master} alt='MasterCard'/>
-              
+              <Image src={master} alt='MasterCard' />
+
               {/* Visa */}
-                <Image src={visa} alt='Visa'/>
-              
+              <Image src={visa} alt='Visa' />
+
 
               {/* InstaPay */}
-                <Image src={instapay} alt='instapay'/>
-              
+              <Image src={instapay} alt='instapay' />
+
 
               {/* Valu */}
-                <Image src={cash} alt="Cash"/>
-              
+              <Image src={cash} alt="Cash" />
+
             </div>
           </div>
 

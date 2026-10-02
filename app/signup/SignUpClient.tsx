@@ -119,8 +119,7 @@ export default function SignUpClient() {
       } else {
         handleAuthSuccess(data.token, data.user, false);
       }
-    } catch (err: any) {
-      setErrorMessage("Network error. Please check your connection and try again.");
+
     } finally {
       setLoading(false);
     }
