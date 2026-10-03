@@ -38,11 +38,12 @@ export default function LoginClient() {
   const handleAuthSuccess = (token: string, user: any) => {
     if (typeof window !== "undefined") {
       localStorage.setItem("sufra_token", token);
+      window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
     }
     setSuccessMessage(`Welcome back, ${user.fullName || user.email}!`);
     setTimeout(() => {
       router.push("/");
-    }, 1000);
+    }, 400);
   };
 
   // Standard Email/Password Login

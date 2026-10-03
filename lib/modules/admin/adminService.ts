@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { OrderStatus, PaymentStatus, PartnershipRequestStatus, DiscountType } from "@prisma/client";
-import { calculateProductPrices } from "@/lib/modules/products/productService";
+import { calculateProductPrices, invalidateProductsCache } from "@/lib/modules/products/productService";
 import { uploadImageToCloudinary, deleteImageFromCloudinary } from "@/lib/modules/products/cloudinaryService";
 
 // Helper for slug generation
@@ -287,6 +287,7 @@ export async function createAdminProduct(input: CreateProductInput) {
     },
   });
 
+  invalidateProductsCache();
   return product;
 }
 
@@ -336,6 +337,7 @@ export async function updateAdminProduct(id: string, input: Partial<CreateProduc
     },
   });
 
+  invalidateProductsCache();
   return updated;
 }
 
@@ -345,6 +347,8 @@ export async function deleteAdminProduct(id: string) {
     where: { id },
     data: { isActive: false },
   });
+
+  invalidateProductsCache();
   return product;
 }
 

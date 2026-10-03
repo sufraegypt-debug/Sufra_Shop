@@ -144,6 +144,9 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
       });
     }
 
+    // Optimistic cart count increment
+    window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: 1 } }));
+
     try {
       const res = await fetch("/api/v1/cart/items", {
         method: "POST",
@@ -156,14 +159,12 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
       });
 
       const json = await res.json();
-      if (json.success) {
-        setFeedbackMsg("Added to basket successfully!");
-        setTimeout(() => setFeedbackMsg(null), 3000);
-      } else {
-        setFeedbackMsg(json.message || "Failed to add item to basket.");
+      if (!json.success) {
+        // Rollback optimistic update if failed
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
       }
     } catch (e) {
-      setFeedbackMsg("Network error adding to basket.");
+      window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
     } finally {
       setAddingToCart(false);
     }
@@ -212,12 +213,6 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
 
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12">
-      {/* Feedback Alert Toast */}
-      {feedbackMsg && (
-        <div className="fixed top-24 right-6 z-50 bg-[#ED1C24] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold animate-bounce">
-          {feedbackMsg}
-        </div>
-      )}
 
       {/* 1. HERO SECTION & CAROUSEL */}
       <section 

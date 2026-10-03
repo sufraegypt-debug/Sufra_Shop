@@ -20,7 +20,6 @@ interface Product {
 export default function MenuSection() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchFeaturedProducts() {
@@ -51,6 +50,9 @@ export default function MenuSection() {
     e.preventDefault();
     e.stopPropagation();
 
+    // Optimistic cart count update
+    window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: 1 } }));
+
     try {
       const res = await fetch("/api/v1/cart/items", {
         method: "POST",
@@ -63,26 +65,17 @@ export default function MenuSection() {
       });
 
       const json = await res.json();
-      if (json.success) {
-        setToastMsg(`Added "${product.name}" to your basket!`);
-      } else {
-        setToastMsg(json.message || "Failed to add item to basket.");
+      if (!json.success) {
+        // Rollback optimistic update if failed
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
       }
     } catch (err) {
-      setToastMsg("Network error adding to basket.");
-    } finally {
-      setTimeout(() => setToastMsg(null), 3000);
+      window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
     }
   };
 
   return (
     <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-10 font-sans relative">
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed top-24 right-6 z-50 bg-[#ED1C24] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold animate-bounce">
-          {toastMsg}
-        </div>
-      )}
 
       {/* Header Row */}
       <div className="flex items-center justify-between mb-8">

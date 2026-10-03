@@ -55,13 +55,14 @@ export default function SignUpClient() {
   const handleAuthSuccess = (token: string, user: any, isGoogle: boolean = false) => {
     if (typeof window !== "undefined") {
       localStorage.setItem("sufra_token", token);
+      window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
     }
 
     if (isGoogle) {
       setSuccessMessage(`Welcome to Sufra, ${user.fullName || user.email}!`);
       setTimeout(() => {
         router.push("/");
-      }, 1000);
+      }, 400);
     } else {
       // Transition to Email Verification Code Screen
       setStep("VERIFY_CODE");

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { unstable_cache } from "next/cache";
 
 export interface ProductFilterOptions {
   categorySlug?: string;
@@ -59,7 +60,7 @@ export function optimizeCloudinaryUrl(url?: string | null, width = 600): string 
   return url.replace("/upload/", `/upload/f_auto,q_auto,w_${width}/`);
 }
 
-export async function getProducts(options: ProductFilterOptions = {}) {
+async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
   const where: any = { isActive: true };
 
   if (options.isFeatured !== undefined) {
@@ -153,6 +154,36 @@ export async function getProducts(options: ProductFilterOptions = {}) {
       })),
     };
   });
+}
+
+let inMemoryProductsCache: { [key: string]: { data: any; timestamp: number } } = {};
+const PRODUCT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export function invalidateProductsCache() {
+  inMemoryProductsCache = {};
+}
+
+export async function getProducts(options: ProductFilterOptions = {}) {
+  // If active search query, bypass cache for real-time search
+  if (options.search) {
+    return fetchProductsFromDb(options);
+  }
+
+  const categoryKey = options.categorySlug || "all";
+  const featuredKey = options.isFeatured !== undefined ? String(options.isFeatured) : "all";
+  const cacheKey = `${categoryKey}:${featuredKey}`;
+
+  const now = Date.now();
+  const cached = inMemoryProductsCache[cacheKey];
+
+  if (cached && now - cached.timestamp < PRODUCT_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const freshData = await fetchProductsFromDb(options);
+  inMemoryProductsCache[cacheKey] = { data: freshData, timestamp: now };
+
+  return freshData;
 }
 
 export async function getProductByIdOrSlug(identifier: string) {

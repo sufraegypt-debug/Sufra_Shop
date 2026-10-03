@@ -78,6 +78,7 @@ export default function CartClient() {
       const json = await res.json();
       if (json.success && json.data) {
         setCart(json.data);
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count: json.data.itemCount } }));
       } else {
         setErrorMsg(json.message || "Failed to update item quantity.");
       }
@@ -98,6 +99,7 @@ export default function CartClient() {
       const json = await res.json();
       if (json.success && json.data) {
         setCart(json.data);
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count: json.data.itemCount } }));
       } else {
         setErrorMsg(json.message || "Failed to remove item.");
       }

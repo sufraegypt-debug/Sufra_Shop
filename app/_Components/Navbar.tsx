@@ -16,29 +16,75 @@ interface UserProfile {
 export default function Navbar() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [cartCount, setCartCount] = useState<number>(0);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    async function checkAuth() {
-      try {
-        const res = await fetch("/api/v1/auth/me");
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.data) {
-            setUser(json.data);
-          } else {
-            setUser(null);
-          }
+  const checkAuth = async () => {
+    try {
+      const res = await fetch("/api/v1/auth/me");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setUser(json.data);
         } else {
           setUser(null);
         }
-      } catch (e) {
+      } else {
         setUser(null);
       }
+    } catch (e) {
+      setUser(null);
     }
+  };
 
+  const fetchCartCount = async () => {
+    try {
+      const res = await fetch("/api/v1/cart");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setCartCount(json.data.itemCount || 0);
+        }
+      }
+    } catch (e) {
+      // Ignore
+    }
+  };
+
+  useEffect(() => {
     checkAuth();
+    fetchCartCount();
+
+    // Listen for Auth changes (e.g., Google login, email login, logout)
+    const handleAuthChange = (event: Event) => {
+      const customEvt = event as CustomEvent;
+      if (customEvt.detail) {
+        setUser(customEvt.detail);
+      } else {
+        checkAuth();
+      }
+    };
+
+    // Listen for Cart count changes (optimistic updates)
+    const handleCartChange = (event: Event) => {
+      const customEvt = event as CustomEvent;
+      if (customEvt.detail && typeof customEvt.detail.count === "number") {
+        setCartCount(customEvt.detail.count);
+      } else if (customEvt.detail && typeof customEvt.detail.delta === "number") {
+        setCartCount((prev) => Math.max(0, prev + customEvt.detail.delta));
+      } else {
+        fetchCartCount();
+      }
+    };
+
+    window.addEventListener("sufra_auth_change", handleAuthChange);
+    window.addEventListener("sufra_cart_change", handleCartChange);
+
+    return () => {
+      window.removeEventListener("sufra_auth_change", handleAuthChange);
+      window.removeEventListener("sufra_cart_change", handleCartChange);
+    };
   }, []);
 
   // Close dropdown on click outside
@@ -60,6 +106,7 @@ export default function Navbar() {
     }
     setUser(null);
     setDropdownOpen(false);
+    window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: null }));
     router.push("/");
     router.refresh();
   };
@@ -76,7 +123,7 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className="w-full bg-white relative border-b border-gray-100">
+    <header className="w-full bg-white/95 backdrop-blur-md fixed top-0 left-0 right-0 z-50 border-b border-gray-100 transition-all">
       <nav className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
         {/* Left Side: Logo & Navigation Links */}
         <div className="flex items-center space-x-12">
@@ -104,16 +151,16 @@ export default function Navbar() {
 
         {/* Right Side: Cart, Login/Avatar, CTA Button, and Mobile Hamburger */}
         <div className="flex items-center space-x-4 sm:space-x-6">
-          {/* Cart Icon Button */}
+          {/* Cart Icon Button with Red Badge Counter */}
           <Link
             href="/cart"
             aria-label="Shopping Cart"
-            className="text-[#333333] hover:text-black transition-colors p-1"
+            className="relative text-[#333333] hover:text-black transition-colors p-1 flex items-center justify-center"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              width="20"
-              height="20"
+              width="22"
+              height="22"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -125,6 +172,12 @@ export default function Navbar() {
               <circle cx="19" cy="21" r="1" />
               <path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12" />
             </svg>
+
+            {cartCount > 0 && (
+              <span className="absolute -top-1 -right-2 bg-[#EC1C24] text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full min-w-[18px] h-[18px] flex items-center justify-center border-2 border-white leading-none shadow-xs">
+                {cartCount > 99 ? "99+" : cartCount}
+              </span>
+            )}
           </Link>
 
           {/* Conditional Login Link / User Avatar Dropdown (Stays OUTSIDE hamburger menu) */}
