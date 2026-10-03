@@ -2,7 +2,8 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import MockupBox from '@/public/MockupBox.svg';
-import Group227 from '@/public/Group 227.svg';
+
+import Group228 from '@/public/Group 228.svg';
 export default function HomeHero() {
   return (
     <section className="w-full px-4 sm:px-6 py-6 md:py-10 max-w-7xl mx-auto">
@@ -13,16 +14,9 @@ export default function HomeHero() {
         <div className="w-full md:w-1/2 flex items-center justify-center relative min-h-75 sm:min-h-[380px]">
           <div className="relative w-full h-72 sm:h-96 flex items-center justify-center">
             <Image
-              src={Group227}
+              src={Group228}
               alt="Background graphic"
               className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-85 sm:scale-100 md:scale-115 z-0 max-w-full pointer-events-none"
-            />
-            <Image
-              src={MockupBox}
-              alt="Sufra Bachamel Meal Kit with packaged ingredients"
-              fill
-              priority
-              className="object-contain object-center scale-100 sm:scale-105 z-10"
             />
           </div>
         </div>
