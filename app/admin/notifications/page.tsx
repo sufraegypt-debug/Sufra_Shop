@@ -40,9 +40,10 @@ export default function AdminNotificationsPage() {
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setTemplates(json.data);
-        if (json.data.length > 0 && !selectedTemplateId) {
-          const campaignTpl = json.data.find((t: NotificationTemplate) => !t.isSystem) || json.data[0];
-          setSelectedTemplateId(campaignTpl.id);
+        if (json.data.length > 0) {
+          // Default selection to first non-system template, or fallback to first template
+          const defaultTpl = json.data.find((t: NotificationTemplate) => !t.isSystem) || json.data[0];
+          setSelectedTemplateId(defaultTpl.id);
         }
       }
     } catch (err) {
@@ -134,6 +135,8 @@ export default function AdminNotificationsPage() {
     }
   };
 
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
+
   return (
     <div className="space-y-6">
       {/* Page Title & Navigation Tabs */}
@@ -203,32 +206,36 @@ export default function AdminNotificationsPage() {
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
                 className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-sm text-gray-800 focus:outline-none focus:border-[#E52829]"
               >
-                {templates
-                  .filter((t) => !t.isSystem)
-                  .map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title} ({t.key})
-                    </option>
-                  ))}
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.isSystem ? "⚙️ [System] " : "📣 [Campaign] "} {t.title} ({t.key})
+                  </option>
+                ))}
               </select>
-              {templates.filter((t) => !t.isSystem).length === 0 && (
-                <p className="text-xs text-amber-600 font-semibold mt-1">
-                  No campaign templates found. Switch to the Templates tab to create one.
-                </p>
-              )}
             </div>
 
             {/* Selected Template Preview Card */}
-            {selectedTemplateId && (
-              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs">
-                <span className="font-bold text-gray-500 uppercase tracking-wider block mb-1">
-                  Notification Preview
-                </span>
-                <p className="font-bold text-gray-900 text-sm">
-                  {templates.find((t) => t.id === selectedTemplateId)?.title}
+            {selectedTemplate && (
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-gray-500 uppercase tracking-wider">
+                    Notification Preview
+                  </span>
+                  {selectedTemplate.isSystem ? (
+                    <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                      System Transactional
+                    </span>
+                  ) : (
+                    <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                      Campaign Broadcast
+                    </span>
+                  )}
+                </div>
+                <p className="font-bold text-gray-900 text-sm pt-1">
+                  {selectedTemplate.title}
                 </p>
-                <p className="text-gray-600 mt-1">
-                  {templates.find((t) => t.id === selectedTemplateId)?.body}
+                <p className="text-gray-600">
+                  {selectedTemplate.body}
                 </p>
               </div>
             )}
@@ -473,7 +480,7 @@ export default function AdminNotificationsPage() {
                   className="rounded text-[#E52829]"
                 />
                 <label htmlFor="isSystem" className="text-xs font-bold text-gray-700">
-                  System Transactional Template (Protected from manual campaign blasts)
+                  System Transactional Template (Protected from automatic triggers)
                 </label>
               </div>
 

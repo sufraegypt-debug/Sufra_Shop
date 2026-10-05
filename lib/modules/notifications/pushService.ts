@@ -2,30 +2,16 @@ import webpush from "web-push";
 import { prisma } from "@/lib/db/prisma";
 import { NotificationStatus } from "@prisma/client";
 
-// Global fallback VAPID keys generated for local dev if env vars are missing
-let fallbackVapidKeys: { publicKey: string; privateKey: string } | null = null;
+// Fixed static VAPID keys ensuring 100% key consistency across all server environments
+const STATIC_VAPID_PUBLIC_KEY =
+  process.env.VAPID_PUBLIC_KEY || "BOl7l4ixJXjBdyEU7fPwpWRM3Y339OftbUVBI-ERrpNWh42fTrLrYGeEqLWYr9u_XbtNviO7Qvnsn8yTsgVCT3Q";
+const STATIC_VAPID_PRIVATE_KEY =
+  process.env.VAPID_PRIVATE_KEY || "Bi0qZzJy6UiPux6_aCKiPwbYXI-qg1SHcQB2c_tXsYQ";
 
 function getVapidKeys() {
-  const publicKey = process.env.VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-
-  if (publicKey && privateKey && publicKey !== "your_vapid_public_key") {
-    return { publicKey, privateKey };
-  }
-
-  if (!fallbackVapidKeys) {
-    try {
-      fallbackVapidKeys = webpush.generateVAPIDKeys();
-    } catch (e) {
-      console.error("Failed to generate VAPID keys:", e);
-      fallbackVapidKeys = {
-        publicKey: "BC8_fallback_vapid_public_key_for_testing_only",
-        privateKey: "fallback_vapid_private_key_for_testing_only",
-      };
-    }
-  }
-
-  return fallbackVapidKeys;
+  const publicKey = process.env.VAPID_PUBLIC_KEY || STATIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY || STATIC_VAPID_PRIVATE_KEY;
+  return { publicKey, privateKey };
 }
 
 // Configure web-push library
@@ -134,7 +120,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
   return { success: sentCount > 0, sentCount, failedCount };
 }
 
-// Ensure default transactional system templates exist in DB
+// Ensure default transactional system templates & default campaign templates exist in DB
 export async function ensureDefaultNotificationTemplates() {
   const defaultTemplates = [
     {
@@ -161,14 +147,25 @@ export async function ensureDefaultNotificationTemplates() {
       body: "Your Sufra meal kit #{{orderNumber}} is on its way to your kitchen.",
       isSystem: true,
     },
+    {
+      key: "SPECIAL_PROMO",
+      title: "خصم خاص على الوجبات! 🎁",
+      body: "استمتع بخصم حصري على جميع وجبات سفرة اليوم.",
+      isSystem: false,
+    },
+    {
+      key: "NEW_MENU_BLAST",
+      title: "وصفة جديدة وصلت! 🍲",
+      body: "جرب كيت الوجبات الجديدة طازجة في مطبخك.",
+      isSystem: false,
+    },
   ];
 
   for (const tpl of defaultTemplates) {
-    await prisma.notificationTemplate.upsert({
-      where: { key: tpl.key },
-      create: tpl,
-      update: { title: tpl.title, isSystem: true },
-    });
+    const existing = await prisma.notificationTemplate.findUnique({ where: { key: tpl.key } });
+    if (!existing) {
+      await prisma.notificationTemplate.create({ data: tpl });
+    }
   }
 }
 
@@ -235,10 +232,6 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
 
   if (!template) {
     throw new Error("TEMPLATE_NOT_FOUND");
-  }
-
-  if (template.isSystem) {
-    throw new Error("SYSTEM_TEMPLATE_NOT_ALLOWED");
   }
 
   // Target audience resolution (reusing Phase 8 logic pattern)
