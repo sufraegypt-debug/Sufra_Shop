@@ -16,12 +16,32 @@ self.addEventListener("push", function (event) {
       icon: iconUrl,
       badge: badgeUrl,
       vibrate: [200, 100, 200],
+      tag: "sufra-push-" + Date.now(),
+      renotify: true,
       data: {
         url: targetUrl,
       },
     };
 
+    // 1. Show OS/Browser native push notification banner
     event.waitUntil(self.registration.showNotification(title, options));
+
+    // 2. Broadcast message to all active window clients for immediate foreground toast
+    event.waitUntil(
+      clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (clientList) {
+        for (let i = 0; i < clientList.length; i++) {
+          clientList[i].postMessage({
+            type: "SUFRA_PUSH_NOTIFICATION",
+            payload: {
+              title: title,
+              body: data.body || "",
+              icon: iconUrl,
+              url: targetUrl,
+            },
+          });
+        }
+      })
+    );
   } catch (err) {
     console.error("Error displaying push notification in service worker:", err);
   }

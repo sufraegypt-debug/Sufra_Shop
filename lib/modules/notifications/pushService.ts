@@ -234,7 +234,101 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
     throw new Error("TEMPLATE_NOT_FOUND");
   }
 
-  // Target audience resolution (reusing Phase 8 logic pattern)
+  const isScheduled = !!scheduledAt && scheduledAt.trim().length > 0 && new Date(scheduledAt) > new Date();
+  const scheduledDate = isScheduled ? new Date(scheduledAt!) : null;
+
+  configureWebPush();
+
+  // If sending to ALL ACTIVE USERS (or broadcast all devices):
+  if (audience.type === "ALL_ACTIVE_USERS") {
+    const subscriptions = await prisma.pushSubscription.findMany({});
+
+    if (subscriptions.length === 0) {
+      return {
+        success: true,
+        message: "No active push subscriptions registered in system.",
+        totalRecipients: 0,
+        sentCount: 0,
+        scheduledCount: 0,
+        failedCount: 0,
+      };
+    }
+
+    if (isScheduled) {
+      for (const sub of subscriptions) {
+        if (sub.userId) {
+          await prisma.sentNotification.create({
+            data: {
+              templateId: template.id,
+              userId: sub.userId,
+              status: NotificationStatus.SCHEDULED,
+              scheduledAt: scheduledDate,
+            },
+          });
+        }
+      }
+      return {
+        success: true,
+        totalRecipients: subscriptions.length,
+        sentCount: 0,
+        scheduledCount: subscriptions.length,
+        failedCount: 0,
+        message: `Push campaign scheduled for ${subscriptions.length} device subscriptions at ${scheduledDate?.toISOString()}`,
+      };
+    }
+
+    const notificationData = JSON.stringify({
+      title: template.title,
+      body: template.body,
+      icon: "/icon.png",
+      badge: "/icon.png",
+      url: "/",
+    });
+
+    let sentCount = 0;
+    let failedCount = 0;
+
+    for (const sub of subscriptions) {
+      const pushSub = {
+        endpoint: sub.endpoint,
+        keys: {
+          p256dh: sub.p256dh,
+          auth: sub.auth,
+        },
+      };
+
+      try {
+        await webpush.sendNotification(pushSub, notificationData);
+        sentCount++;
+        if (sub.userId) {
+          await prisma.sentNotification.create({
+            data: {
+              templateId: template.id,
+              userId: sub.userId,
+              status: NotificationStatus.SENT,
+              sentAt: new Date(),
+            },
+          }).catch(() => {});
+        }
+      } catch (err: any) {
+        failedCount++;
+        if (err.statusCode === 404 || err.statusCode === 410) {
+          await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+        }
+      }
+    }
+
+    return {
+      success: true,
+      totalRecipients: subscriptions.length,
+      sentCount,
+      scheduledCount: 0,
+      failedCount,
+      message: `Push campaign dispatched to ${subscriptions.length} registered devices (${sentCount} successfully delivered).`,
+    };
+  }
+
+  // Targeted audience resolution (SPECIFIC_USERS or SEGMENT)
   const targetUserIds = new Set<string>();
 
   if (audience.type === "SPECIFIC_USERS") {
@@ -259,12 +353,6 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
       select: { id: true },
     });
     users.forEach((u) => targetUserIds.add(u.id));
-  } else if (audience.type === "ALL_ACTIVE_USERS") {
-    const users = await prisma.user.findMany({
-      where: { isActive: true },
-      select: { id: true },
-    });
-    users.forEach((u) => targetUserIds.add(u.id));
   }
 
   const recipientIds = Array.from(targetUserIds);
@@ -277,9 +365,6 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
       scheduledCount: 0,
     };
   }
-
-  const isScheduled = !!scheduledAt && new Date(scheduledAt) > new Date();
-  const scheduledDate = isScheduled ? new Date(scheduledAt!) : null;
 
   let sentCount = 0;
   let scheduledCount = 0;

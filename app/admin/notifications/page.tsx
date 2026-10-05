@@ -23,6 +23,7 @@ export default function AdminNotificationsPage() {
   const [specificUserIds, setSpecificUserIds] = useState("");
   const [filterNewsletter, setFilterNewsletter] = useState(false);
   const [filterHasOrdered, setFilterHasOrdered] = useState(false);
+  const [sendMode, setSendMode] = useState<"NOW" | "SCHEDULED">("NOW");
   const [scheduledAt, setScheduledAt] = useState("");
 
   // Template Form Modal
@@ -41,7 +42,6 @@ export default function AdminNotificationsPage() {
       if (json.success && Array.isArray(json.data)) {
         setTemplates(json.data);
         if (json.data.length > 0) {
-          // Default selection to first non-system template, or fallback to first template
           const defaultTpl = json.data.find((t: NotificationTemplate) => !t.isSystem) || json.data[0];
           setSelectedTemplateId(defaultTpl.id);
         }
@@ -91,7 +91,7 @@ export default function AdminNotificationsPage() {
         body: JSON.stringify({
           templateId: selectedTemplateId,
           audience,
-          scheduledAt: scheduledAt || undefined,
+          scheduledAt: sendMode === "SCHEDULED" ? scheduledAt || undefined : undefined,
         }),
       });
 
@@ -261,7 +261,7 @@ export default function AdminNotificationsPage() {
                     onChange={() => setAudienceType("ALL_ACTIVE_USERS")}
                     className="accent-[#E52829]"
                   />
-                  <span>All Active Users</span>
+                  <span>All Active Devices</span>
                 </label>
 
                 <label
@@ -337,17 +337,64 @@ export default function AdminNotificationsPage() {
               )}
             </div>
 
-            {/* 3. Schedule Send Date (Optional) */}
-            <div>
-              <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                Scheduled Dispatch Time (Optional — leave blank to send immediately)
+            {/* 3. Dispatch Mode Selection */}
+            <div className="space-y-3">
+              <label className="block text-xs font-bold text-gray-700">
+                Dispatch Mode
               </label>
-              <input
-                type="datetime-local"
-                value={scheduledAt}
-                onChange={(e) => setScheduledAt(e.target.value)}
-                className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#E52829]"
-              />
+
+              <div className="grid grid-cols-2 gap-3">
+                <label
+                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
+                    sendMode === "NOW"
+                      ? "border-green-600 bg-green-50 text-green-700"
+                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="sendMode"
+                    checked={sendMode === "NOW"}
+                    onChange={() => {
+                      setSendMode("NOW");
+                      setScheduledAt("");
+                    }}
+                    className="accent-green-600"
+                  />
+                  <span>⚡ Send Immediately (فوراً الآن)</span>
+                </label>
+
+                <label
+                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
+                    sendMode === "SCHEDULED"
+                      ? "border-[#E52829] bg-red-50/50 text-[#E52829]"
+                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="sendMode"
+                    checked={sendMode === "SCHEDULED"}
+                    onChange={() => setSendMode("SCHEDULED")}
+                    className="accent-[#E52829]"
+                  />
+                  <span>📅 Schedule for Later (جدولة)</span>
+                </label>
+              </div>
+
+              {sendMode === "SCHEDULED" && (
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    Select Future Date & Time
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={scheduledAt}
+                    onChange={(e) => setScheduledAt(e.target.value)}
+                    className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#E52829]"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Dispatch Button */}
@@ -356,7 +403,11 @@ export default function AdminNotificationsPage() {
               disabled={sending}
               className="w-full bg-[#E52829] hover:bg-red-700 text-white font-extrabold py-3.5 px-6 rounded-xl shadow-md transition-all text-sm cursor-pointer disabled:opacity-50"
             >
-              {sending ? "Dispatching Push Campaign..." : scheduledAt ? "📅 Schedule Push Campaign" : "🚀 Send Push Notification Now"}
+              {sending
+                ? "Dispatching Push Campaign..."
+                : sendMode === "SCHEDULED"
+                ? "📅 Schedule Push Campaign"
+                : "⚡ Send Push Notification Now"}
             </button>
           </form>
         </div>
@@ -480,7 +531,7 @@ export default function AdminNotificationsPage() {
                   className="rounded text-[#E52829]"
                 />
                 <label htmlFor="isSystem" className="text-xs font-bold text-gray-700">
-                  System Transactional Template (Protected from automatic triggers)
+                  System Transactional Template
                 </label>
               </div>
 
