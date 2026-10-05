@@ -9,6 +9,7 @@ import visa from "@/public/Visa.svg"
 import facebookIcon from "@/public/akar-icons_facebook-fill.svg";
 import instagramIcon from "@/public/skill-icons_instagram.svg";
 import linkedinIcon from "@/public/devicon_linkedin.svg";
+import InstallPWAButton from "./InstallPWAButton";
 
 
 export default function Footer() {
@@ -80,6 +81,9 @@ export default function Footer() {
                 <Link href="/terms" className="hover:opacity-80 transition-opacity">
                   Terms & Conditions
                 </Link>
+              </li>
+              <li className="pt-2">
+                <InstallPWAButton />
               </li>
             </ul>
           </div>
