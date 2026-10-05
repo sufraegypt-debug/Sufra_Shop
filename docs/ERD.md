@@ -483,7 +483,7 @@ FAILED FAILED
     "SentEmail" |o--|| "EmailStatus" : "enum:status"
     "SentEmail" }o--|| "EmailTemplate" : "template"
     "SentEmail" }o--|o "User" : "recipientUser"
-    "PushSubscription" }o--|| "User" : "user"
+    "PushSubscription" }o--|o "User" : "user"
     "SentNotification" |o--|| "NotificationStatus" : "enum:status"
     "SentNotification" }o--|| "NotificationTemplate" : "template"
     "SentNotification" }o--|| "User" : "user"

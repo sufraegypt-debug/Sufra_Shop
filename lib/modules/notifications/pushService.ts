@@ -28,7 +28,7 @@ export function getPublicVapidKey(): string {
 }
 
 export async function savePushSubscription(
-  userId: string,
+  userId: string | null,
   subscription: { endpoint: string; keys: { p256dh: string; auth: string } }
 ) {
   const { endpoint, keys } = subscription;
@@ -39,25 +39,25 @@ export async function savePushSubscription(
   return await prisma.pushSubscription.upsert({
     where: { endpoint },
     create: {
-      userId,
+      userId: userId || null,
       endpoint,
       p256dh: keys.p256dh,
       auth: keys.auth,
     },
     update: {
-      userId,
+      ...(userId ? { userId } : {}),
       p256dh: keys.p256dh,
       auth: keys.auth,
     },
   });
 }
 
-export async function removePushSubscription(userId: string, endpoint?: string) {
+export async function removePushSubscription(userId: string | null, endpoint?: string) {
   if (endpoint) {
     await prisma.pushSubscription.deleteMany({
-      where: { userId, endpoint },
+      where: { endpoint },
     });
-  } else {
+  } else if (userId) {
     await prisma.pushSubscription.deleteMany({
       where: { userId },
     });

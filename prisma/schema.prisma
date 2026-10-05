@@ -515,13 +515,13 @@ model SentEmail {
 
 model PushSubscription {
   id        String   @id @default(cuid())
-  userId    String
+  userId    String?
   endpoint  String   @unique
   p256dh    String   // encryption key from the browser subscription object
   auth      String   // auth secret from the browser subscription object
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }

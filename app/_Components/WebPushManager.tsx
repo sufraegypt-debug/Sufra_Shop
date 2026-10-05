@@ -21,6 +21,22 @@ export default function WebPushManager() {
   const [showPrompt, setShowPrompt] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const syncSubscriptionToServer = async (subscription: PushSubscription) => {
+    try {
+      const res = await fetch("/api/v1/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsSubscribed(true);
+      }
+    } catch (err) {
+      console.warn("Failed to sync push subscription to server:", err);
+    }
+  };
+
   useEffect(() => {
     // Detect iOS & Standalone (PWA) state
     const userAgent = window.navigator.userAgent.toLowerCase();
@@ -35,21 +51,28 @@ export default function WebPushManager() {
     if ("serviceWorker" in navigator && "PushManager" in window) {
       setIsSupported(true);
 
-      // Register service worker if not already registered
-      navigator.serviceWorker.register("/sw.js").then((registration) => {
-        registration.pushManager.getSubscription().then((sub) => {
-          if (sub) {
-            setIsSubscribed(true);
-          } else {
-            // Show notification prompt if permission is default and not dismissed recently
-            if (Notification.permission === "default" && !localStorage.getItem("sufra_push_prompt_dismissed")) {
-              setShowPrompt(true);
+      // Register service worker
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((registration) => {
+          registration.pushManager.getSubscription().then((sub) => {
+            if (sub) {
+              setIsSubscribed(true);
+              // Always sync subscription to backend database on load/open
+              syncSubscriptionToServer(sub);
+            } else {
+              if (
+                Notification.permission === "default" &&
+                !localStorage.getItem("sufra_push_prompt_dismissed")
+              ) {
+                setShowPrompt(true);
+              }
             }
-          }
+          });
+        })
+        .catch((err) => {
+          console.warn("Service worker registration error:", err);
         });
-      }).catch((err) => {
-        console.warn("Service worker registration failed:", err);
-      });
     }
   }, []);
 
@@ -71,23 +94,17 @@ export default function WebPushManager() {
       }
 
       const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(keyJson.publicKey),
-      });
+      let subscription = await registration.pushManager.getSubscription();
 
-      // Send subscription object to backend
-      const res = await fetch("/api/v1/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription }),
-      });
-
-      const json = await res.json();
-      if (json.success) {
-        setIsSubscribed(true);
-        setShowPrompt(false);
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyJson.publicKey),
+        });
       }
+
+      await syncSubscriptionToServer(subscription);
+      setShowPrompt(false);
     } catch (err) {
       console.error("Error subscribing to push notifications:", err);
     } finally {

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAuth } from "@/lib/middleware/authGuard";
+import { getAuthUser } from "@/lib/middleware/authGuard";
 import { savePushSubscription, removePushSubscription } from "@/lib/modules/notifications/pushService";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const authUser = requireAuth(req);
-  if (authUser instanceof NextResponse) return authUser;
+  const authUser = getAuthUser(req);
+  const userId = authUser ? authUser.userId : null;
 
   try {
     const body = await req.json();
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const saved = await savePushSubscription(authUser.userId, subscription);
+    const saved = await savePushSubscription(userId, subscription);
     return NextResponse.json({
       success: true,
       message: "Push subscription registered successfully.",
@@ -34,8 +34,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const authUser = requireAuth(req);
-  if (authUser instanceof NextResponse) return authUser;
+  const authUser = getAuthUser(req);
+  const userId = authUser ? authUser.userId : null;
 
   try {
     let endpoint: string | undefined;
@@ -44,7 +44,9 @@ export async function DELETE(req: Request) {
       endpoint = body.endpoint;
     } catch (e) {}
 
-    await removePushSubscription(authUser.userId, endpoint);
+    if (userId) {
+      await removePushSubscription(userId, endpoint);
+    }
 
     return NextResponse.json({
       success: true,
