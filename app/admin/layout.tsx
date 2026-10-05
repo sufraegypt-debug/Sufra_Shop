@@ -105,8 +105,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { label: "Products", href: "/admin/products", icon: "📦" },
     { label: "Ingredients", href: "/admin/ingredients", icon: "🥗" },
     { label: "Orders", href: "/admin/orders", icon: "🛒" },
+    { label: "E-Wallet Queue", href: "/admin/payments", icon: "💳" },
     { label: "Partnerships", href: "/admin/partnerships", icon: "🤝" },
     { label: "Emails", href: "/admin/emails", icon: "✉️" },
+    { label: "Push Alerts", href: "/admin/notifications", icon: "🔔" },
   ];
 
   return (

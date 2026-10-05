@@ -1,0 +1,541 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+
+// Icons from public/pay as provided
+import cashIcon from "@/public/pay/mdi_cash-marker.svg";
+import cardIcon from "@/public/pay/bi_credit-card.svg";
+import walletIcon from "@/public/pay/boxicons_wallet-note.svg";
+import banksLogo from "@/public/pay/banks.svg";
+
+interface CartData {
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  itemsCount?: number;
+}
+
+export default function PaymentClient() {
+  const router = useRouter();
+  const [selectedMethod, setSelectedMethod] = useState<"COD" | "CARD" | "WALLET" | "E_WALLET">("CARD");
+
+  // Form states
+  const [phone, setPhone] = useState("");
+  const [street, setStreet] = useState("");
+  const [addressId, setAddressId] = useState<string | null>(null);
+
+  // Card payment states
+  const [cardNumber, setCardNumber] = useState("");
+  const [cvc, setCvc] = useState("");
+  const [expiry, setExpiry] = useState("");
+
+  // e-wallet states
+  const [screenshot, setScreenshot] = useState<File | null>(null);
+  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
+
+  // UI state
+  const [cart, setCart] = useState<CartData>({ subtotal: 125, deliveryFee: 20, total: 145 });
+  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [loading, setLoading] = useState(false);
+  const [cartLoading, setCartLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Fetch cart data & user default address
+  useEffect(() => {
+    async function loadInitialData() {
+      try {
+        setCartLoading(true);
+
+        // Fetch Cart
+        const cartRes = await fetch("/api/v1/cart");
+        const cartJson = await cartRes.json();
+        if (cartJson.success && cartJson.data) {
+          setCart({
+            subtotal: cartJson.data.subtotal || 125,
+            deliveryFee: cartJson.data.deliveryFee || 20,
+            total: cartJson.data.total || 145,
+          });
+        }
+
+        // Fetch User Addresses to prefill Location fields
+        const addrRes = await fetch("/api/v1/addresses");
+        const addrJson = await addrRes.json();
+        if (addrJson.success && Array.isArray(addrJson.data) && addrJson.data.length > 0) {
+          const defaultAddr = addrJson.data.find((a: any) => a.isDefault) || addrJson.data[0];
+          setAddressId(defaultAddr.id);
+          setPhone(defaultAddr.phone || "");
+          setStreet(defaultAddr.street || "");
+        }
+      } catch (err) {
+        console.error("Failed loading payment initial data:", err);
+      } finally {
+        setCartLoading(false);
+      }
+    }
+
+    loadInitialData();
+  }, []);
+
+  const handleScreenshotChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setScreenshot(file);
+      setScreenshotPreview(URL.createObjectURL(file));
+    }
+  };
+
+  const handleDropScreenshot = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      const file = e.dataTransfer.files[0];
+      setScreenshot(file);
+      setScreenshotPreview(URL.createObjectURL(file));
+    }
+  };
+
+  // Helper to ensure address is created or retrieved
+  const getOrCreateAddressId = async (): Promise<string> => {
+    if (addressId) return addressId;
+
+    if (!phone || !street) {
+      throw new Error("Please enter your Phone number and Street name under Location.");
+    }
+
+    // Save address via API
+    const res = await fetch("/api/v1/addresses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fullName: "Sufra Customer",
+        phone: phone.trim(),
+        street: street.trim(),
+        governorate: "Cairo",
+        city: "Cairo",
+        area: "Default Area",
+        building: "1",
+      }),
+    });
+
+    const json = await res.json();
+    if (!json.success || !json.data?.id) {
+      throw new Error(json.message || "Failed to save shipping location.");
+    }
+
+    setAddressId(json.data.id);
+    return json.data.id;
+  };
+
+  const handleConfirmOrder = async () => {
+    try {
+      setLoading(true);
+      setErrorMsg(null);
+      setSuccessMsg(null);
+
+      // Validate location
+      const validAddressId = await getOrCreateAddressId();
+
+      if (selectedMethod === "COD") {
+        // Cash on Delivery flow
+        const res = await fetch("/api/v1/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            addressId: validAddressId,
+            paymentMethod: "COD",
+          }),
+        });
+
+        const json = await res.json();
+        if (!json.success) {
+          throw new Error(json.message || "Failed to place COD order.");
+        }
+
+        setSuccessMsg(`Order #${json.data.orderNumber} placed successfully! Confirmed for delivery.`);
+        setTimeout(() => {
+          router.push(`/orders`);
+        }, 2000);
+      } else if (selectedMethod === "CARD") {
+        // Card Payment via Paymob Intention API
+        if (!cardNumber || !cvc || !expiry) {
+          throw new Error("Please enter your Card Number, CVC, and Expiry date.");
+        }
+
+        // 1. Create pending order
+        const orderRes = await fetch("/api/v1/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            addressId: validAddressId,
+            paymentMethod: "CARD",
+          }),
+        });
+        const orderJson = await orderRes.json();
+        if (!orderJson.success) {
+          throw new Error(orderJson.message || "Failed to initialize order for card payment.");
+        }
+
+        const createdOrderId = orderJson.data.id;
+
+        // 2. Initiate Paymob Payment Intent
+        const paymobRes = await fetch("/api/v1/payments/initiate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: createdOrderId }),
+        });
+        const paymobJson = await paymobRes.json();
+
+        if (!paymobJson.success) {
+          // Graceful fallback display
+          setErrorMsg(paymobJson.message || "Card payment is temporarily unavailable. Please choose Cash on Delivery or E-Wallet.");
+          return;
+        }
+
+        if (paymobJson.data?.checkoutUrl) {
+          window.location.href = paymobJson.data.checkoutUrl;
+        } else {
+          setSuccessMsg("Card payment initiated! Order status set to pending.");
+        }
+      } else if (selectedMethod === "E_WALLET") {
+        // Manual E-Wallet Proof Upload
+        if (!screenshot) {
+          throw new Error("Please upload a screenshot of your transfer proof.");
+        }
+
+        const formData = new FormData();
+        formData.append("addressId", validAddressId);
+        formData.append("screenshot", screenshot);
+
+        const res = await fetch("/api/v1/payments/e-wallet-proof", {
+          method: "POST",
+          body: formData,
+        });
+
+        const json = await res.json();
+        if (!json.success) {
+          throw new Error(json.message || "Failed to submit e-wallet proof.");
+        }
+
+        setSuccessMsg("E-wallet transfer screenshot submitted! Your order is pending admin verification.");
+        setTimeout(() => {
+          router.push("/orders");
+        }, 2500);
+      } else if (selectedMethod === "WALLET") {
+        // Sufra Wallet payment
+        const res = await fetch("/api/v1/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            addressId: validAddressId,
+            paymentMethod: "WALLET",
+          }),
+        });
+
+        const json = await res.json();
+        if (!json.success) {
+          throw new Error(json.message || "Failed to complete Sufra Wallet payment.");
+        }
+
+        setSuccessMsg(`Order #${json.data.orderNumber} paid with Sufra Wallet! Confirmed.`);
+        setTimeout(() => {
+          router.push("/orders");
+        }, 2000);
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || "An error occurred during payment processing.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Page Title */}
+      <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-8">
+        Payment
+      </h1>
+
+      {/* Global Alert Messages */}
+      {errorMsg && (
+        <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-[#ED1C24] text-[#ED1C24] text-sm font-bold flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button onClick={() => setErrorMsg(null)} className="text-[#ED1C24] font-black text-lg px-2">×</button>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="mb-6 p-4 rounded-2xl bg-green-50 border border-green-500 text-green-700 text-sm font-bold flex items-center justify-between">
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        {/* Left Column: Choose Method + Location */}
+        <div className="lg:col-span-6 space-y-8">
+          {/* Choose Method Section */}
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-4">
+              Choose Method
+            </h2>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {/* Cash On Delivery */}
+              <button
+                type="button"
+                onClick={() => setSelectedMethod("COD")}
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
+                  selectedMethod === "COD"
+                    ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
+                    : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
+                }`}
+              >
+                <Image src={cashIcon} alt="Cash On Delivery" width={28} height={28} className="mb-2" />
+                <span className="text-xs">Cash On Delivery</span>
+              </button>
+
+              {/* Card */}
+              <button
+                type="button"
+                onClick={() => setSelectedMethod("CARD")}
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
+                  selectedMethod === "CARD"
+                    ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
+                    : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
+                }`}
+              >
+                <Image src={cardIcon} alt="Card" width={28} height={28} className="mb-2" />
+                <span className="text-xs">Card</span>
+              </button>
+
+              {/* Wallet */}
+              <button
+                type="button"
+                onClick={() => setSelectedMethod("WALLET")}
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
+                  selectedMethod === "WALLET"
+                    ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
+                    : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
+                }`}
+              >
+                <Image src={walletIcon} alt="Wallet" width={28} height={28} className="mb-2" />
+                <span className="text-xs">Sufra Wallet</span>
+              </button>
+
+              {/* e wallets */}
+              <button
+                type="button"
+                onClick={() => setSelectedMethod("E_WALLET")}
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
+                  selectedMethod === "E_WALLET"
+                    ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
+                    : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
+                }`}
+              >
+                <Image src={walletIcon} alt="e wallets" width={28} height={28} className="mb-2" />
+                <span className="text-xs">e wallets</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Location Section */}
+          <div className="space-y-4 pt-2">
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-4">
+              Location
+            </h2>
+
+            <div className="space-y-3">
+              <div>
+                <input
+                  type="tel"
+                  placeholder="Phone"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                />
+              </div>
+
+              <div>
+                <input
+                  type="text"
+                  placeholder="Street name"
+                  value={street}
+                  onChange={(e) => setStreet(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Summary + Method-Specific Form */}
+        <div className="lg:col-span-6 bg-white border border-gray-200/90 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+          {/* Order Summary */}
+          <div className="space-y-3 text-sm">
+            <div className="flex items-center justify-between text-gray-600">
+              <span>Box price</span>
+              <span className="font-bold text-gray-900">{cart.subtotal}</span>
+            </div>
+            <div className="flex items-center justify-between text-gray-600">
+              <span>Shipping</span>
+              <span className="font-bold text-gray-900">{cart.deliveryFee}</span>
+            </div>
+            <div className="flex items-center justify-between text-base pt-1">
+              <span className="font-bold text-gray-900">Total</span>
+              <span className="font-extrabold text-[#ED1C24] text-lg">{cart.total}</span>
+            </div>
+          </div>
+
+          <div className="border-b border-gray-100 my-4" />
+
+          {/* Form Changes based on Selected Method */}
+          {selectedMethod === "CARD" && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                  Card Number
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    placeholder="1234 1234 1234 1234"
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
+                    className="w-full bg-white border border-gray-200 rounded-2xl pl-5 pr-24 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                  />
+                  <div className="absolute right-4 pointer-events-none flex items-center">
+                    <Image src={banksLogo} alt="Accepted Cards" width={64} height={20} className="object-contain" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    CVC
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="CVC"
+                    maxLength={4}
+                    value={cvc}
+                    onChange={(e) => setCvc(e.target.value)}
+                    className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
+                    Expiry
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="MM/YY"
+                    maxLength={5}
+                    value={expiry}
+                    onChange={(e) => setExpiry(e.target.value)}
+                    className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {selectedMethod === "E_WALLET" && (
+            <div className="space-y-5">
+              <div className="flex items-start gap-4">
+                {/* Red QR Code graphic */}
+                <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 bg-white p-2 border-2 border-red-100 rounded-2xl flex items-center justify-center shadow-2xs">
+                  <svg className="w-full h-full text-[#ED1C24]" viewBox="0 0 100 100" fill="currentColor">
+                    <rect x="0" y="0" width="30" height="30" rx="4" />
+                    <rect x="5" y="5" width="20" height="20" fill="white" />
+                    <rect x="10" y="10" width="10" height="10" />
+                    
+                    <rect x="70" y="0" width="30" height="30" rx="4" />
+                    <rect x="75" y="5" width="20" height="20" fill="white" />
+                    <rect x="80" y="10" width="10" height="10" />
+
+                    <rect x="0" y="70" width="30" height="30" rx="4" />
+                    <rect x="5" y="75" width="20" height="20" fill="white" />
+                    <rect x="10" y="80" width="10" height="10" />
+
+                    <rect x="40" y="10" width="15" height="15" />
+                    <rect x="40" y="40" width="20" height="20" />
+                    <rect x="70" y="40" width="15" height="15" />
+                    <rect x="10" y="45" width="15" height="15" />
+                    <rect x="40" y="70" width="20" height="20" />
+                    <rect x="70" y="70" width="20" height="20" />
+                  </svg>
+                </div>
+
+                <div className="space-y-3 text-xs sm:text-sm text-gray-700 leading-snug">
+                  <p>
+                    Scan the QR code or transfer the amount to the number <span className="font-bold text-gray-900">01556176733</span>, then upload a screenshot of the transfer.
+                  </p>
+                  <div className="border-2 border-dashed border-[#ED1C24]/60 rounded-2xl px-4 py-2.5 text-center font-bold text-base text-gray-900 bg-red-50/30">
+                    01556176733
+                  </div>
+                </div>
+              </div>
+
+              {/* Upload Screenshot Dropzone */}
+              <div>
+                <label
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={handleDropScreenshot}
+                  className="border-2 border-dashed border-gray-200 hover:border-[#ED1C24] rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-colors text-center bg-gray-50/50 group"
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleScreenshotChange}
+                    className="hidden"
+                  />
+                  <div className="w-10 h-10 rounded-full bg-red-50 text-[#ED1C24] flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                    </svg>
+                  </div>
+                  {screenshot ? (
+                    <span className="text-xs font-bold text-[#ED1C24] truncate max-w-xs">
+                      {screenshot.name}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-medium text-gray-500">
+                      Upload or drag and drop screenshot
+                    </span>
+                  )}
+                </label>
+              </div>
+            </div>
+          )}
+
+          {selectedMethod === "COD" && (
+            <div className="py-2 text-xs sm:text-sm text-gray-600 bg-gray-50 p-4 rounded-2xl border border-gray-100">
+              <p className="font-bold text-gray-800 mb-1">Cash on Delivery selected.</p>
+              <p>You will pay {cart.total} EGP in cash to the delivery driver when your meal kit arrives.</p>
+            </div>
+          )}
+
+          {selectedMethod === "WALLET" && (
+            <div className="py-2 text-xs sm:text-sm text-gray-600 bg-gray-50 p-4 rounded-2xl border border-gray-100">
+              <p className="font-bold text-gray-800 mb-1">Sufra Wallet selected.</p>
+              <p>Payment will be deducted directly from your Sufra Wallet balance.</p>
+            </div>
+          )}
+
+          {/* Confirm Button */}
+          <button
+            type="button"
+            onClick={handleConfirmOrder}
+            disabled={loading}
+            className="w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white font-extrabold py-4 px-6 rounded-full shadow-md transition-all text-base cursor-pointer disabled:opacity-50 text-center"
+          >
+            {loading ? "Processing..." : "Confirm"}
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}

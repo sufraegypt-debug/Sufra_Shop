@@ -292,12 +292,12 @@ export default function CartClient() {
               </div>
             </div>
 
-            <button
-              onClick={() => alert("Checkout flow is connected to real cart data!")}
-              className="w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
+            <Link
+              href="/payment"
+              className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
             >
               Proceed to Checkout
-            </button>
+            </Link>
           </div>
         </div>
       )}

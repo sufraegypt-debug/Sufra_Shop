@@ -45,6 +45,7 @@ CANCELLED CANCELLED
         PaymentStatus {
             PENDING PENDING
 PROCESSING PROCESSING
+PENDING_VERIFICATION PENDING_VERIFICATION
 PAID PAID
 FAILED FAILED
 REFUNDED REFUNDED
@@ -56,6 +57,7 @@ REFUNDED REFUNDED
             COD COD
 CARD CARD
 WALLET WALLET
+E_WALLET_MANUAL E_WALLET_MANUAL
         }
     
 
@@ -109,44 +111,6 @@ REVERSED REVERSED
     
 
 
-        IngredientCategory {
-            PROTEIN PROTEIN
-VEGETABLE VEGETABLE
-CARB CARB
-SAUCE SAUCE
-SPICE SPICE
-DAIRY DAIRY
-OTHER OTHER
-        }
-    
-
-
-        DietaryTag {
-            NONE NONE
-VEGETARIAN VEGETARIAN
-VEGAN VEGAN
-NO_RED_MEAT NO_RED_MEAT
-NO_SEAFOOD NO_SEAFOOD
-        }
-    
-
-
-        SubscriptionFrequency {
-            WEEKLY WEEKLY
-BIWEEKLY BIWEEKLY
-MONTHLY MONTHLY
-        }
-    
-
-
-        SubscriptionStatus {
-            ACTIVE ACTIVE
-PAUSED PAUSED
-CANCELLED CANCELLED
-        }
-    
-
-
         VerificationPurpose {
             SIGNUP_VERIFICATION SIGNUP_VERIFICATION
 PASSWORD_RESET PASSWORD_RESET
@@ -159,6 +123,14 @@ PASSWORD_RESET PASSWORD_RESET
 SENT SENT
 FAILED FAILED
 BOUNCED BOUNCED
+        }
+    
+
+
+        NotificationStatus {
+            SCHEDULED SCHEDULED
+SENT SENT
+FAILED FAILED
         }
     
   "User" {
@@ -257,7 +229,6 @@ BOUNCED BOUNCED
     String cloudinaryPublicId "❓"
     Decimal stockQuantity 
     Int shelfLifeDays 
-    IngredientCategory category 
     Boolean isActive 
     DateTime createdAt 
     DateTime updatedAt 
@@ -328,47 +299,6 @@ BOUNCED BOUNCED
     }
   
 
-  "UserFoodPreference" {
-    String id "🗝️"
-    DietaryTag dietaryTag 
-    DateTime createdAt 
-    DateTime updatedAt 
-    }
-  
-
-  "UserDislikedIngredient" {
-    String id "🗝️"
-    }
-  
-
-  "UserPreferredProtein" {
-    String id "🗝️"
-    }
-  
-
-  "SubscriptionPlan" {
-    String id "🗝️"
-    Int adultsCount 
-    Int kidsCount 
-    Int mealsPerWeek 
-    Int deliveryDayOfWeek 
-    SubscriptionFrequency frequency 
-    SubscriptionStatus status 
-    PaymentMethod paymentMethod 
-    DateTime startDate 
-    DateTime nextDeliveryDate 
-    DateTime createdAt 
-    DateTime updatedAt 
-    }
-  
-
-  "SubscriptionMealSelection" {
-    String id "🗝️"
-    DateTime cycleDate 
-    Int quantity 
-    }
-  
-
   "Order" {
     String id "🗝️"
     String orderNumber 
@@ -404,6 +334,7 @@ BOUNCED BOUNCED
     String transactionId "❓"
     String provider "❓"
     DateTime paidAt "❓"
+    String proofScreenshotUrl "❓"
     DateTime createdAt 
     DateTime updatedAt 
     }
@@ -483,6 +414,36 @@ BOUNCED BOUNCED
     DateTime createdAt 
     }
   
+
+  "PushSubscription" {
+    String id "🗝️"
+    String endpoint 
+    String p256dh 
+    String auth 
+    DateTime createdAt 
+    }
+  
+
+  "NotificationTemplate" {
+    String id "🗝️"
+    String key 
+    String title 
+    String body 
+    Boolean isSystem 
+    DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
+  "SentNotification" {
+    String id "🗝️"
+    NotificationStatus status 
+    DateTime scheduledAt "❓"
+    DateTime sentAt "❓"
+    String error "❓"
+    DateTime createdAt 
+    }
+  
     "User" |o--|| "AuthProvider" : "enum:authProvider"
     "User" |o--|| "Role" : "enum:role"
     "WalletAccount" |o--|| "User" : "user"
@@ -493,7 +454,6 @@ BOUNCED BOUNCED
     "Product" |o--|| "DiscountType" : "enum:discountType"
     "Product" }o--|| "Category" : "category"
     "ProductImage" }o--|| "Product" : "product"
-    "Ingredient" |o--|| "IngredientCategory" : "enum:category"
     "ProductIngredient" }o--|| "Product" : "product"
     "ProductIngredient" }o--|| "Ingredient" : "ingredient"
     "CustomizationGroup" |o--|| "CustomizationType" : "enum:type"
@@ -504,19 +464,6 @@ BOUNCED BOUNCED
     "CartItem" }o--|| "Cart" : "cart"
     "CartItem" }o--|| "Product" : "product"
     "Address" }o--|| "User" : "user"
-    "UserFoodPreference" |o--|| "DietaryTag" : "enum:dietaryTag"
-    "UserFoodPreference" |o--|| "User" : "user"
-    "UserDislikedIngredient" }o--|| "UserFoodPreference" : "preference"
-    "UserDislikedIngredient" }o--|| "Ingredient" : "ingredient"
-    "UserPreferredProtein" }o--|| "UserFoodPreference" : "preference"
-    "UserPreferredProtein" }o--|| "Ingredient" : "ingredient"
-    "SubscriptionPlan" |o--|| "SubscriptionFrequency" : "enum:frequency"
-    "SubscriptionPlan" |o--|| "SubscriptionStatus" : "enum:status"
-    "SubscriptionPlan" |o--|| "PaymentMethod" : "enum:paymentMethod"
-    "SubscriptionPlan" }o--|| "User" : "user"
-    "SubscriptionPlan" }o--|| "Address" : "address"
-    "SubscriptionMealSelection" }o--|| "SubscriptionPlan" : "subscriptionPlan"
-    "SubscriptionMealSelection" }o--|| "Product" : "product"
     "Order" |o--|| "OrderStatus" : "enum:status"
     "Order" |o--|| "PaymentStatus" : "enum:paymentStatus"
     "Order" |o--|| "PaymentMethod" : "enum:paymentMethod"
@@ -536,4 +483,8 @@ BOUNCED BOUNCED
     "SentEmail" |o--|| "EmailStatus" : "enum:status"
     "SentEmail" }o--|| "EmailTemplate" : "template"
     "SentEmail" }o--|o "User" : "recipientUser"
+    "PushSubscription" }o--|| "User" : "user"
+    "SentNotification" |o--|| "NotificationStatus" : "enum:status"
+    "SentNotification" }o--|| "NotificationTemplate" : "template"
+    "SentNotification" }o--|| "User" : "user"
 ```

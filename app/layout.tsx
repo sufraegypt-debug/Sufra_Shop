@@ -14,6 +14,8 @@ const poppins = Poppins({
   display: "swap",
 });
 
+import WebPushManager from "./_Components/WebPushManager";
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = constructMetadata();
@@ -47,6 +49,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans pt-20">
         <Navbar />
         {children}
+        <WebPushManager />
         <Footer />
       </body>
     </html>

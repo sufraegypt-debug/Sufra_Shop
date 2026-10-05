@@ -47,6 +47,7 @@ enum OrderStatus {
 enum PaymentStatus {
   PENDING
   PROCESSING
+  PENDING_VERIFICATION
   PAID
   FAILED
   REFUNDED
@@ -56,6 +57,7 @@ enum PaymentMethod {
   COD
   CARD
   WALLET
+  E_WALLET_MANUAL
 }
 
 enum PartnershipRequestStatus {
@@ -119,6 +121,8 @@ model User {
   wallet            WalletAccount?
   verificationCodes VerificationCode[]
   sentEmails        SentEmail[]
+  pushSubscriptions PushSubscription[]
+  sentNotifications SentNotification[]
 
   @@index([email])
   @@index([role])
@@ -386,17 +390,18 @@ model OrderItem {
 }
 
 model Payment {
-  id            String        @id @default(cuid())
-  orderId       String
-  amount        Decimal       @db.Decimal(10, 2)
-  currency      String        @default("EGP")
-  method        PaymentMethod
-  status        PaymentStatus @default(PENDING)
-  transactionId String?
-  provider      String?
-  paidAt        DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id                 String        @id @default(cuid())
+  orderId            String
+  amount             Decimal       @db.Decimal(10, 2)
+  currency           String        @default("EGP")
+  method             PaymentMethod
+  status             PaymentStatus @default(PENDING)
+  transactionId      String?
+  provider           String?
+  paidAt             DateTime?
+  proofScreenshotUrl String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -507,4 +512,53 @@ model SentEmail {
   @@index([recipientUserId])
   @@index([status])
 }
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String   // encryption key from the browser subscription object
+  auth      String   // auth secret from the browser subscription object
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model NotificationTemplate {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  title     String   // shown as the notification's bold headline
+  body      String   // supports {{variable}} placeholders, same pattern as EmailTemplate
+  isSystem  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sentNotifications SentNotification[]
+}
+
+enum NotificationStatus {
+  SCHEDULED
+  SENT
+  FAILED
+}
+
+model SentNotification {
+  id          String             @id @default(cuid())
+  templateId  String
+  userId      String
+  status      NotificationStatus @default(SCHEDULED)
+  scheduledAt DateTime?          // null = send immediately
+  sentAt      DateTime?
+  error       String?
+  createdAt   DateTime           @default(now())
+
+  template NotificationTemplate @relation(fields: [templateId], references: [id])
+  user     User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status, scheduledAt])
+}
+
 
