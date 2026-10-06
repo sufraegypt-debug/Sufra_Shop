@@ -38,7 +38,7 @@ export default function RootLayout({
         <link rel="alternate icon" href="/logoo.png" type="image/png" />
         <link rel="apple-touch-icon" href="/logoo.png" />
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#ED1C24" />
+        <meta name="theme-color" content="#ffffff" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
