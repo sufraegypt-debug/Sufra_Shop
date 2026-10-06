@@ -102,6 +102,17 @@ export default function WebPushManager() {
             url: payload.url,
           });
 
+          // Play custom sound if available
+          try {
+            const audio = new Audio("/sounds/notification.ogg");
+            audio.play().catch(() => {
+              const audioFallback = new Audio("/sounds/notification.mp3");
+              audioFallback.play().catch(() => {});
+            });
+          } catch (e) {
+            // Audio autoplay policy ignored if not interacted
+          }
+
           // Auto-hide foreground toast after 7 seconds
           setTimeout(() => {
             setToast(null);

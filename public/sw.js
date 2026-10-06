@@ -16,6 +16,7 @@ self.addEventListener("push", function (event) {
       icon: iconUrl,
       badge: badgeUrl,
       vibrate: [200, 100, 200],
+      sound: data.sound || origin + "/sounds/notification.ogg",
       tag: "sufra-push-" + Date.now(),
       renotify: true,
       data: {
