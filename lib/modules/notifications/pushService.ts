@@ -112,7 +112,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
       failedCount++;
       // If subscription expired or invalid (404/410), clean it up from DB
       if (error.statusCode === 404 || error.statusCode === 410) {
-        await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+        await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => { });
       }
     }
   }
@@ -308,12 +308,12 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
               status: NotificationStatus.SENT,
               sentAt: new Date(),
             },
-          }).catch(() => {});
+          }).catch(() => { });
         }
       } catch (err: any) {
         failedCount++;
         if (err.statusCode === 404 || err.statusCode === 410) {
-          await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => {});
+          await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => { });
         }
       }
     }

@@ -175,7 +175,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
     setBuyingNow(true);
     await handleAddToCart();
     setBuyingNow(false);
-    router.push("/cart");
+    router.push("/payment");
   }
 
   if (loading) {
