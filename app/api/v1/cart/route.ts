@@ -27,9 +27,10 @@ export async function GET(req: Request) {
       success: true,
       data: cart,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch cart.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to fetch cart." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }
@@ -56,9 +57,10 @@ export async function DELETE(req: Request) {
     }
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to clear cart.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to clear cart." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

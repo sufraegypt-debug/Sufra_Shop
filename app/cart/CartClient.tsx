@@ -80,27 +80,30 @@ export default function CartClient({ locale = "en", dict, comingSoonDict, emptyR
   };
 
   // Fetch real cart data from API
-  const fetchCart = async () => {
-    try {
-      setLoading(true);
-      setErrorMsg(null);
-      const res = await fetch("/api/v1/cart", { cache: "no-store" });
-      const json = await res.json();
-      if (json.success && json.data) {
-        setCart(json.data);
-      } else {
-        setCart(null);
-      }
-    } catch (err: any) {
-      console.error("Failed to load cart:", err);
-      setErrorMsg("Network error loading cart. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchCart();
+    let active = true;
+    async function loadCart() {
+      try {
+        setErrorMsg(null);
+        const res = await fetch("/api/v1/cart", { cache: "no-store" });
+        const json = await res.json();
+        if (!active) return;
+        if (json.success && json.data) {
+          setCart(json.data);
+        } else {
+          setCart(null);
+        }
+      } catch (err: unknown) {
+        console.error("Failed to load cart:", err);
+        if (active) setErrorMsg("Network error loading cart. Please try again.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadCart();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Update item quantity via API

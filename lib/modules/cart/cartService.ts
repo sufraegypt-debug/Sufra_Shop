@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { getProductByIdOrSlug, calculateProductPrices } from "@/lib/modules/products/productService";
+import { getProductByIdOrSlug } from "@/lib/modules/products/productService";
 import { z } from "zod";
 
 export interface CustomizationSelection {
@@ -84,7 +84,7 @@ export async function getCartDetails(userId: string | null, sessionId: string | 
     let parsedCustomization = [];
     try {
       parsedCustomization = JSON.parse(item.customizationData);
-    } catch (e) {
+    } catch {
       parsedCustomization = [];
     }
 

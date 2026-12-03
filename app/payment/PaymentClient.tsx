@@ -83,7 +83,6 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
 
   // e-wallet states
   const [screenshot, setScreenshot] = useState<File | null>(null);
-  const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
 
   // UI state
   const [cart, setCart] = useState<CartData | null>(null);
@@ -146,18 +145,14 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
 
   const handleScreenshotChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setScreenshot(file);
-      setScreenshotPreview(URL.createObjectURL(file));
+      setScreenshot(e.target.files[0]);
     }
   };
 
   const handleDropScreenshot = (e: React.DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      setScreenshot(file);
-      setScreenshotPreview(URL.createObjectURL(file));
+      setScreenshot(e.dataTransfer.files[0]);
     }
   };
 
@@ -308,8 +303,9 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
           router.push("/orders");
         }, 2000);
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || "An error occurred during payment processing.");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An error occurred during payment processing.";
+      setErrorMsg(message);
     } finally {
       setLoading(false);
     }

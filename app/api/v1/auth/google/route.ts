@@ -46,7 +46,8 @@ export async function POST(req: Request) {
     }
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to authenticate with Google.";
     if (error instanceof ZodError) {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", details: error.issues },
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error.message === "UNVERIFIED_GOOGLE_EMAIL_REJECTED") {
+    if (message === "UNVERIFIED_GOOGLE_EMAIL_REJECTED") {
       return NextResponse.json(
         {
           success: false,
@@ -65,15 +66,15 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error.message.startsWith("CRITICAL_SECURITY_ERROR")) {
+    if (message.startsWith("CRITICAL_SECURITY_ERROR")) {
       return NextResponse.json(
-        { success: false, error: "SECURITY_VIOLATION", message: error.message },
+        { success: false, error: "SECURITY_VIOLATION", message },
         { status: 403 }
       );
     }
 
     return NextResponse.json(
-      { success: false, error: "AUTH_FAILED", message: error.message || "Failed to authenticate with Google." },
+      { success: false, error: "AUTH_FAILED", message },
       { status: 401 }
     );
   }

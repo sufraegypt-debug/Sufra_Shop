@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
-import { unstable_cache } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { getCategoryArabicName, getProductArabicCopy } from "@/lib/i18n.catalog";
 
 export interface ProductFilterOptions {
@@ -8,7 +8,11 @@ export interface ProductFilterOptions {
   search?: string;
 }
 
-export function calculateProductPrices(basePrice: number | any, discountType: string, discountValue: number | any) {
+export function calculateProductPrices(
+  basePrice: number | Prisma.Decimal,
+  discountType: string,
+  discountValue: number | Prisma.Decimal
+) {
   const base = typeof basePrice === "number" ? basePrice : Number(basePrice);
   const discount = typeof discountValue === "number" ? discountValue : Number(discountValue);
 
@@ -62,7 +66,7 @@ export function optimizeCloudinaryUrl(url?: string | null, width = 600): string 
 }
 
 async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
-  const where: any = { isActive: true };
+  const where: Prisma.ProductWhereInput = { isActive: true };
 
   if (options.isFeatured !== undefined) {
     where.isFeatured = options.isFeatured;
@@ -172,7 +176,8 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
   });
 }
 
-let inMemoryProductsCache: { [key: string]: { data: any; timestamp: number } } = {};
+type ProductListItem = Awaited<ReturnType<typeof fetchProductsFromDb>>;
+let inMemoryProductsCache: Record<string, { data: ProductListItem; timestamp: number }> = {};
 const PRODUCT_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export function invalidateProductsCache() {
@@ -305,7 +310,7 @@ export async function getProductByIdOrSlug(identifier: string) {
           const parsed = JSON.parse(product.recipeSteps);
           if (Array.isArray(parsed)) return parsed.map((s) => String(s));
           return product.recipeSteps.split("\n").filter((s) => s.trim().length > 0);
-        } catch (e) {
+        } catch {
           return product.recipeSteps.split("\n").filter((s) => s.trim().length > 0);
         }
       })(),

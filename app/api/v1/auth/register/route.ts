@@ -45,7 +45,8 @@ export async function POST(req: Request) {
     }
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to register user.";
     if (error instanceof ZodError) {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", details: error.issues },
@@ -53,7 +54,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error.message === "EMAIL_EXISTS") {
+    if (message === "EMAIL_EXISTS") {
       return NextResponse.json(
         { success: false, error: "EMAIL_EXISTS", message: "Email address is already registered." },
         { status: 409 }
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to register user." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

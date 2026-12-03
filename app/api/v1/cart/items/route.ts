@@ -7,7 +7,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   try {
-    let { userId, sessionId } = getCartSession(req);
+    const session = getCartSession(req);
+    const userId = session.userId;
+    let sessionId = session.sessionId;
 
     // Auto-generate session ID for guest if none provided
     if (!userId && !sessionId) {
@@ -34,7 +36,8 @@ export async function POST(req: Request) {
     }
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const err = error as { message?: string };
     if (error instanceof ZodError) {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", details: error.issues },
@@ -42,14 +45,14 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error.message === "PRODUCT_NOT_FOUND") {
+    if (err.message === "PRODUCT_NOT_FOUND") {
       return NextResponse.json(
         { success: false, error: "NOT_FOUND", message: "Product not found." },
         { status: 404 }
       );
     }
 
-    if (error.message === "OUT_OF_STOCK") {
+    if (err.message === "OUT_OF_STOCK") {
       return NextResponse.json(
         { success: false, error: "OUT_OF_STOCK", message: "Product ingredients are currently out of stock." },
         { status: 400 }
@@ -57,7 +60,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to add item to cart." },
+      { success: false, error: "INTERNAL_ERROR", message: err.message || "Failed to add item to cart." },
       { status: 500 }
     );
   }

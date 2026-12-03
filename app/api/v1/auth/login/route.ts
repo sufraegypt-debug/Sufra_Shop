@@ -46,7 +46,8 @@ export async function POST(req: Request) {
     }
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to log in.";
     if (error instanceof ZodError) {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", details: error.issues },
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error.message === "INVALID_CREDENTIALS") {
+    if (message === "INVALID_CREDENTIALS") {
       return NextResponse.json(
         { success: false, error: "INVALID_CREDENTIALS", message: "Invalid email or password." },
         { status: 401 }
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to log in." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

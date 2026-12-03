@@ -76,8 +76,12 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
   }, []);
 
   useEffect(() => {
-    checkAuth();
-    fetchCartCount();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      checkAuth();
+      fetchCartCount();
+    });
 
     const handleAuthChange = (event: Event) => {
       const customEvt = event as CustomEvent;
@@ -97,6 +101,7 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
     window.addEventListener("sufra_auth_change", handleAuthChange);
     window.addEventListener("sufra_cart_change", handleCartChange);
     return () => {
+      active = false;
       window.removeEventListener("sufra_auth_change", handleAuthChange);
       window.removeEventListener("sufra_cart_change", handleCartChange);
     };
