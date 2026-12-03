@@ -108,9 +108,9 @@ export default async function LocaleTermsPage({
 
         <div className="mt-8 text-center text-xs text-gray-500">
           {isAr ? (
-            <>لديك استفسار عن الشروط؟ تواصل معنا على{" "}<Link href="mailto:sufra.egypt@gmail.com" className="text-[#EC1C24] font-medium underline">sufra.egypt@gmail.com</Link></>
+            <>لديك استفسار عن الشروط؟ تواصل معنا على{" "}<Link href="mailto:support@sufra.site" className="text-[#EC1C24] font-medium underline">support@sufra.site</Link></>
           ) : (
-            <>Have questions about our terms? Contact our support team at{" "}<Link href="mailto:sufra.egypt@gmail.com" className="text-[#EC1C24] font-medium underline">sufra.egypt@gmail.com</Link></>
+            <>Have questions about our terms? Contact our support team at{" "}<Link href="mailto:support@sufra.site" className="text-[#EC1C24] font-medium underline">support@sufra.site</Link></>
           )}
         </div>
       </main>

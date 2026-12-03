@@ -111,7 +111,7 @@ export default function Footer({ locale = "en", dict }: FooterProps) {
                 </Link>
               </li>
               <li className="pt-2">
-                <InstallPWAButton />
+                <InstallPWAButton locale={locale} />
               </li>
             </ul>
           </div>

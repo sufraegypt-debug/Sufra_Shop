@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { unstable_cache } from "next/cache";
+import { getCategoryArabicName, getProductArabicCopy } from "@/lib/i18n.catalog";
 
 export interface ProductFilterOptions {
   categorySlug?: string;
@@ -114,12 +115,22 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
       }
     }
 
+    const arCopy = getProductArabicCopy(
+      product.slug,
+      product.name,
+      product.shortDescription,
+      product.description
+    );
+
     return {
       id: product.id,
       name: product.name,
+      nameAr: arCopy.nameAr,
       slug: product.slug,
       description: product.description,
+      descriptionAr: arCopy.descriptionAr,
       shortDescription: product.shortDescription,
+      shortDescriptionAr: arCopy.shortDescriptionAr,
       basePrice: priceInfo.basePrice,
       discountType: product.discountType,
       discountValue: Number(product.discountValue),
@@ -130,7 +141,12 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
       servingsDefault: product.servingsDefault,
       isFeatured: product.isFeatured,
       isOutOfStock,
-      category: product.category,
+      category: product.category
+        ? {
+            ...product.category,
+            nameAr: getCategoryArabicName(product.category.slug, product.category.name),
+          }
+        : product.category,
       ingredients: product.ingredients.map((pi) => ({
         id: pi.ingredient.id,
         name: pi.ingredient.name,
@@ -220,12 +236,22 @@ export async function getProductByIdOrSlug(identifier: string) {
     }
   }
 
+  const arCopy = getProductArabicCopy(
+    product.slug,
+    product.name,
+    product.shortDescription,
+    product.description
+  );
+
   return {
     id: product.id,
     name: product.name,
+    nameAr: arCopy.nameAr,
     slug: product.slug,
     description: product.description,
+    descriptionAr: arCopy.descriptionAr,
     shortDescription: product.shortDescription,
+    shortDescriptionAr: arCopy.shortDescriptionAr,
     basePrice: priceInfo.basePrice,
     discountType: product.discountType,
     discountValue: Number(product.discountValue),
@@ -239,7 +265,12 @@ export async function getProductByIdOrSlug(identifier: string) {
     servingsDefault: product.servingsDefault,
     isFeatured: product.isFeatured,
     isOutOfStock,
-    category: product.category,
+    category: product.category
+      ? {
+          ...product.category,
+          nameAr: getCategoryArabicName(product.category.slug, product.category.name),
+        }
+      : product.category,
     ingredients: product.ingredients.map((pi) => ({
       id: pi.ingredient.id,
       name: pi.ingredient.name,
@@ -267,6 +298,7 @@ export async function getProductByIdOrSlug(identifier: string) {
       videoId: parseYouTubeVideo(product.recipeVideoUrl || product.recipeVideoId).videoId,
       videoUrl: product.recipeVideoUrl || null,
       isShorts: parseYouTubeVideo(product.recipeVideoUrl || product.recipeVideoId).isShorts,
+      stepsAr: arCopy.stepsAr || [],
       steps: (() => {
         if (!product.recipeSteps) return [];
         try {

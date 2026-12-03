@@ -45,10 +45,15 @@ export function constructMetadata({
 
   // Auto-derive counterpart URL from slug when no explicit alternates given
   if (!altUrls?.en && !altUrls?.ar && slug) {
-    const cleanSlug = slug.startsWith("/ar") ? slug.slice(3) || "/" : slug;
-    hreflangAlternates["en"] = `${SITE_URL}${cleanSlug}`;
+    let cleanSlug = slug;
+    if (cleanSlug === "/ar" || cleanSlug === "/en") {
+      cleanSlug = "/";
+    } else if (cleanSlug.startsWith("/ar/") || cleanSlug.startsWith("/en/")) {
+      cleanSlug = cleanSlug.slice(3);
+    }
+    hreflangAlternates["en"] = `${SITE_URL}/en${cleanSlug === "/" ? "" : cleanSlug}`;
     hreflangAlternates["ar"] = `${SITE_URL}/ar${cleanSlug === "/" ? "" : cleanSlug}`;
-    hreflangAlternates["x-default"] = `${SITE_URL}${cleanSlug}`;
+    hreflangAlternates["x-default"] = `${SITE_URL}/en${cleanSlug === "/" ? "" : cleanSlug}`;
   }
 
   return {

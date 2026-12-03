@@ -8,6 +8,7 @@ import {
 } from "@/lib/seo/schema";
 import ProductDetailClient from "../../../products/[slug]/ProductDetailClient";
 import { getDictionary, type Locale } from "@/lib/i18n";
+import { getProductArabicCopy } from "@/lib/i18n.catalog";
 import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -42,14 +43,15 @@ export async function generateMetadata({
       undefined;
 
     // Use Arabic name/description if available, fall back to English
-    const name = isAr && (product as any).nameAr ? (product as any).nameAr : product.name;
+    const arCopy = getProductArabicCopy(
+      product.slug,
+      product.name,
+      product.shortDescription,
+      product.description
+    );
+    const name = isAr ? arCopy.nameAr : product.name;
     const desc =
-      (isAr && (product as any).shortDescriptionAr
-        ? (product as any).shortDescriptionAr
-        : product.shortDescription) ||
-      (isAr && (product as any).descriptionAr
-        ? (product as any).descriptionAr
-        : product.description) ||
+      (isAr ? arCopy.shortDescriptionAr || arCopy.descriptionAr : product.shortDescription || product.description) ||
       `${isAr ? "اطبخ" : "Cook"} ${name} ${isAr ? "في البيت مع مكونات طازجة من سفرة." : "at home with fresh pre-measured ingredients from Sufra."}`;
 
     return constructMetadata({

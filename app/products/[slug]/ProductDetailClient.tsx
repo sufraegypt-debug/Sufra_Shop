@@ -22,9 +22,12 @@ interface IngredientItem {
 interface ProductDetail {
   id: string;
   name: string;
+  nameAr?: string;
   slug: string;
   description?: string;
+  descriptionAr?: string;
   shortDescription?: string;
+  shortDescriptionAr?: string;
   basePrice: number;
   discountedPrice: number;
   discountBadge?: string;
@@ -40,6 +43,7 @@ interface ProductDetail {
     videoUrl?: string;
     isShorts?: boolean;
     steps?: string[];
+    stepsAr?: string[];
   };
 }
 
@@ -364,11 +368,11 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start mb-12">
         <div className="md:col-span-7">
           <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-2">
-            {isRtl && (product as any).nameAr ? (product as any).nameAr : product.name}
+            {isRtl && product.nameAr ? product.nameAr : product.name}
           </h1>
           <p className="text-[#494949] text-base sm:text-lg font-normal leading-relaxed mb-4 max-w-lg">
-            {isRtl && ((product as any).shortDescriptionAr || (product as any).descriptionAr)
-              ? ((product as any).shortDescriptionAr || (product as any).descriptionAr)
+            {isRtl && (product.shortDescriptionAr || product.descriptionAr)
+              ? product.shortDescriptionAr || product.descriptionAr
               : product.shortDescription || product.description || (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.")}
           </p>
 
@@ -428,8 +432,12 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                     {!ing.isRequired && (
                       <button
                         onClick={() => toggleIngredientRemoval(ing.id)}
-                        className="absolute top-2.5 right-2.5 w-6 h-6 rounded-md bg-white text-[#ED1C24] font-bold flex items-center justify-center text-xs shadow-xs z-10 hover:bg-gray-50 cursor-pointer"
-                        title={isRemoved ? "Restore Ingredient" : "Remove Ingredient"}
+                        className="absolute top-2.5 end-2.5 w-6 h-6 rounded-md bg-white text-[#ED1C24] font-bold flex items-center justify-center text-xs shadow-xs z-10 hover:bg-gray-50 cursor-pointer"
+                        title={
+                          isRemoved
+                            ? isRtl ? "رجّع المكون" : "Restore Ingredient"
+                            : isRtl ? "شيل المكون" : "Remove Ingredient"
+                        }
                       >
                         {isRemoved ? "✓" : "✕"}
                       </button>
@@ -450,16 +458,16 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                       )}
                     </div>
                   </div>
-                  <div className="px-1 text-left mt-2">
+                  <div className="px-1 text-start mt-2">
                     <p className="text-sm font-bold text-[#111111] leading-tight mb-0.5">
                       {ing.name}
                     </p>
                     <p className="text-xs text-[#494949] font-medium">
-                      Amount: {ing.quantity} {ing.unit}
+                      {isRtl ? "الكمية:" : "Amount:"} {ing.quantity} {ing.unit}
                     </p>
                     {ing.isRequired && (
                       <span className="text-[10px] font-bold text-gray-400 block mt-0.5">
-                        Required
+                        {dict?.required ?? (isRtl ? "أساسي" : "Required")}
                       </span>
                     )}
                   </div>
@@ -490,9 +498,13 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                   />
                 </div>
               </div>
-              <div className="px-1 text-left mt-2">
-                <p className="text-sm font-bold text-[#111111]">V-Cola Can</p>
-                <p className="text-xs text-gray-500 font-medium">330 ml (+15 EGP)</p>
+              <div className="px-1 text-start mt-2">
+                <p className="text-sm font-bold text-[#111111]">
+                  {isRtl ? "كانز في-كولا" : "V-Cola Can"}
+                </p>
+                <p className="text-xs text-gray-500 font-medium" dir="ltr">
+                  330 ml (+15 {dict?.egp ?? (isRtl ? "جنيه" : "EGP")})
+                </p>
               </div>
             </div>
           </div>
@@ -502,7 +514,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       {/* 4. RECIPE SECTION */}
       <section className="mb-14">
         <h2 className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-6 tracking-tight">
-          Recipe Guide
+          {dict?.recipeSteps ?? (isRtl ? "خطوات الطبخ" : "Recipe Guide")}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
@@ -542,16 +554,24 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
             </div>
           )}
 
-          <div className="md:col-span-7 flex flex-col space-y-4 pl-0 md:pl-4">
-            {(product.recipe?.steps && product.recipe.steps.length > 0
-              ? product.recipe.steps
-              : [
-                "Unbox fresh ingredients and prepare cooking utensils.",
-                "Follow pre-measured sauce & protein prep instructions.",
-                `Bake/cook according to specified prep time (${product.prepTime || 35} mins).`,
-              ]
+          <div className="md:col-span-7 flex flex-col space-y-4 ps-0 md:ps-4">
+            {(isRtl && product.recipe?.stepsAr && product.recipe.stepsAr.length > 0
+              ? product.recipe.stepsAr
+              : product.recipe?.steps && product.recipe.steps.length > 0
+                ? product.recipe.steps
+                : isRtl
+                  ? [
+                      "افتح البوكس وجهّز المكونات الطازجة وأدوات الطبخ.",
+                      "اتبع خطوات تحضير الصوص والبروتين المقاسة.",
+                      `سوّي الأكل حسب وقت التحضير (${product.prepTime || 35} دقيقة).`,
+                    ]
+                  : [
+                      "Unbox fresh ingredients and prepare cooking utensils.",
+                      "Follow pre-measured sauce & protein prep instructions.",
+                      `Bake/cook according to specified prep time (${product.prepTime || 35} mins).`,
+                    ]
             ).map((stepText, idx) => (
-              <div key={idx} className="flex items-center space-x-4">
+              <div key={idx} className="flex items-center gap-4">
                 <span className="w-10 h-10 rounded-full bg-[#FFEF43] text-black font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
                   {idx + 1}
                 </span>
@@ -607,29 +627,36 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
 
                   <div className="px-1 flex-1 flex flex-col justify-between">
                     <div>
-                      <Link href={`${prefix}/products/${item.slug}`}>
-                        <h3 className="text-xl font-bold text-gray-900 leading-tight mb-1 hover:text-[#ED1C24]">
-                          {item.name}
+                      <Link href={`${routePrefix}/products/${item.slug}`}>
+                        <h3 dir="auto" className="text-xl font-bold text-gray-900 leading-tight mb-1 hover:text-[#ED1C24]">
+                          {isRtl && item.nameAr ? item.nameAr : item.name}
                         </h3>
                       </Link>
-                      <p className="text-xs text-[#494949] font-medium mb-3 line-clamp-2">
-                        {item.shortDescription || "Authentic Egyptian meal kit."}
+                      <p dir="auto" className="text-xs text-[#494949] font-medium mb-3 line-clamp-2">
+                        {(isRtl && (item.shortDescriptionAr || item.descriptionAr)
+                          ? item.shortDescriptionAr || item.descriptionAr
+                          : item.shortDescription) ||
+                          (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.")}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
-                      <div className="flex items-center space-x-1.5">
+                      <div className="flex items-center gap-1.5" dir="ltr">
                         <span className="text-sm font-extrabold text-gray-900">
-                          {item.discountedPrice} EGP
+                          {item.discountedPrice} {dict?.egp ?? (isRtl ? "جنيه" : "EGP")}
                         </span>
-                        <span className="text-xs font-bold text-[#ED1C24] line-through">
-                          {item.basePrice}
-                        </span>
+                        {item.basePrice > item.discountedPrice && (
+                          <span className="text-xs font-bold text-[#ED1C24] line-through">
+                            {item.basePrice}
+                          </span>
+                        )}
                       </div>
 
                       <button
-                        onClick={() => handleAddToCart(item.id, item.name)}
-                        aria-label="Add to cart"
+                        onClick={() =>
+                          handleAddToCart(item.id, isRtl && item.nameAr ? item.nameAr : item.name)
+                        }
+                        aria-label={isRtl ? "ضيف للسلة" : "Add to cart"}
                         className="w-7 h-7 rounded-lg bg-[#ED1C24] text-white flex items-center justify-center hover:bg-[#d0161d] active:scale-95 transition-all shadow-xs cursor-pointer"
                       >
                         <svg
