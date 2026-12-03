@@ -1,8 +1,9 @@
 import { Metadata } from "next";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { getDictionary, type Locale } from "@/lib/i18n";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import PaymentClient from "../../payment/PaymentClient";
+import { ORDERS_ENABLED } from "@/lib/config/features";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,15 @@ export default async function LocalePaymentPage({
   const { lang } = await params;
   if (!["en", "ar"].includes(lang)) notFound();
   const locale = lang as Locale;
+  if (!ORDERS_ENABLED) {
+    redirect(`/${locale}?comingSoon=1`);
+  }
   const dict = await getDictionary(locale);
-  return <PaymentClient locale={locale} dict={dict.payment} />;
+  return (
+    <PaymentClient
+      locale={locale}
+      dict={dict.payment}
+      comingSoonDict={dict.comingSoon}
+    />
+  );
 }

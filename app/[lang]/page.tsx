@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { Metadata } from "next";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { getDictionary, type Locale } from "@/lib/i18n";
@@ -9,7 +9,7 @@ import BannerSection from "../_Components/BannerSection";
 import SufraWalletSection from "../_Components/SufraWallwt";
 import WeeklyPlanSection from "../_Components/WeeklyPlanSection";
 import NewsletterSection from "../_Components/ListSection";
-import { getOrganizationSchema, getWebSiteSchema } from "@/lib/seo/schema";
+import HomeComingSoonTrigger from "../_Components/HomeComingSoonTrigger";
 import { SITE_URL } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +57,9 @@ export default async function HomePage({
 
   return (
     <main>
+      <Suspense fallback={null}>
+        <HomeComingSoonTrigger locale={locale} dict={dict.comingSoon} />
+      </Suspense>
       <HomeHero locale={locale} dict={dict.home} />
       <MenuSection locale={locale} dict={dict.menu} />
       <BannerSection locale={locale} dict={dict.home} />

@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import defaultMealImg from "@/public/Meal.svg";
+import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
+import { ORDERS_ENABLED } from "@/lib/config/features";
 
 interface IngredientItem {
   id: string;
@@ -45,9 +47,10 @@ interface ProductDetailClientProps {
   slug: string;
   locale?: import("@/lib/i18n.shared").Locale;
   dict?: Record<string, string>;
+  comingSoonDict?: ComingSoonDictionary;
 }
 
-export default function ProductDetailClient({ slug, locale = "en", dict }: ProductDetailClientProps) {
+export default function ProductDetailClient({ slug, locale = "en", dict, comingSoonDict }: ProductDetailClientProps) {
   const router = useRouter();
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "";
@@ -66,6 +69,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict }: Produ
   const [removedIngredientIds, setRemovedIngredientIds] = useState<Record<string, boolean>>({});
   const [addedCombo, setAddedCombo] = useState<boolean>(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [comingSoonOpen, setComingSoonOpen] = useState<boolean>(false);
 
   useEffect(() => {
     async function fetchData() {
@@ -180,6 +184,10 @@ export default function ProductDetailClient({ slug, locale = "en", dict }: Produ
 
   // Buy Now handler
   async function handleBuyNow() {
+    if (!ORDERS_ENABLED) {
+      setComingSoonOpen(true);
+      return;
+    }
     setBuyingNow(true);
     await handleAddToCart();
     setBuyingNow(false);
@@ -573,6 +581,12 @@ export default function ProductDetailClient({ slug, locale = "en", dict }: Produ
           </div>
         </section>
       )}
+      <ComingSoonModal
+        isOpen={comingSoonOpen}
+        onClose={() => setComingSoonOpen(false)}
+        locale={locale}
+        dict={comingSoonDict}
+      />
     </main>
   );
 }

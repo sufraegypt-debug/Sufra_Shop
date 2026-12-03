@@ -4,6 +4,8 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import defaultMealImg from "@/public/Meal.svg";
+import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
+import { ORDERS_ENABLED } from "@/lib/config/features";
 
 interface CustomizationData {
   id?: string;
@@ -38,13 +40,15 @@ interface CartData {
 interface CartClientProps {
   locale?: import("@/lib/i18n.shared").Locale;
   dict?: Record<string, string>;
+  comingSoonDict?: ComingSoonDictionary;
 }
 
-export default function CartClient({ locale = "en", dict }: CartClientProps) {
+export default function CartClient({ locale = "en", dict, comingSoonDict }: CartClientProps) {
   const [cart, setCart] = useState<CartData | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [comingSoonOpen, setComingSoonOpen] = useState(false);
 
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "";
@@ -320,15 +324,32 @@ export default function CartClient({ locale = "en", dict }: CartClientProps) {
               </div>
             </div>
 
-            <Link
-              href={`${prefix}/payment`}
-              className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
-            >
-              {t.checkout}
-            </Link>
+            {ORDERS_ENABLED ? (
+              <Link
+                href={`${prefix || "/en"}/payment`}
+                className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
+              >
+                {t.checkout}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setComingSoonOpen(true)}
+                className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
+              >
+                {t.checkout}
+              </button>
+            )}
           </div>
         </div>
       )}
+
+      <ComingSoonModal
+        isOpen={comingSoonOpen}
+        onClose={() => setComingSoonOpen(false)}
+        locale={locale}
+        dict={comingSoonDict}
+      />
     </main>
   );
 }

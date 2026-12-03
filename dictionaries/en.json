@@ -193,6 +193,12 @@
   "terms": {
     "title": "Terms & Conditions"
   },
+  "comingSoon": {
+    "title": "We're not open yet",
+    "body": "Sufra is almost ready. Ordering opens very soon.",
+    "button": "Back to home",
+    "closeAriaLabel": "Close modal"
+  },
   "common": {
     "loading": "Loading...",
     "error": "Something went wrong.",

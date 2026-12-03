@@ -155,7 +155,12 @@ export default async function LocaleProductDetailPage({
           dangerouslySetInnerHTML={{ __html: breadcrumbSchemaJson }}
         />
       )}
-      <ProductDetailClient slug={slug} locale={locale} dict={dict.product} />
+      <ProductDetailClient
+        slug={slug}
+        locale={locale}
+        dict={dict.product}
+        comingSoonDict={dict.comingSoon}
+      />
     </>
   );
 }

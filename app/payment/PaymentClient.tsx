@@ -9,6 +9,8 @@ import cashIcon from "@/public/pay/mdi_cash-marker.svg";
 import cardIcon from "@/public/pay/bi_credit-card.svg";
 import walletIcon from "@/public/pay/boxicons_wallet-note.svg";
 import banksLogo from "@/public/pay/banks.svg";
+import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
+import { ORDERS_ENABLED } from "@/lib/config/features";
 
 interface CartData {
   subtotal: number;
@@ -20,12 +22,14 @@ interface CartData {
 interface PaymentClientProps {
   locale?: import("@/lib/i18n.shared").Locale;
   dict?: Record<string, string>;
+  comingSoonDict?: ComingSoonDictionary;
 }
 
-export default function PaymentClient({ locale = "en", dict }: PaymentClientProps) {
+export default function PaymentClient({ locale = "en", dict, comingSoonDict }: PaymentClientProps) {
   const router = useRouter();
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "";
+  const [comingSoonOpen, setComingSoonOpen] = useState(!ORDERS_ENABLED);
 
   const t = {
     title: dict?.title ?? (isRtl ? "كمّل طلبك" : "Payment"),
@@ -289,6 +293,20 @@ export default function PaymentClient({ locale = "en", dict }: PaymentClientProp
       setLoading(false);
     }
   };
+
+  if (!ORDERS_ENABLED) {
+    return (
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 min-h-[60vh]">
+        <ComingSoonModal
+          isOpen={comingSoonOpen}
+          onClose={() => setComingSoonOpen(false)}
+          locale={locale}
+          dict={comingSoonDict}
+          redirectHomeOnClose
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

@@ -3,7 +3,6 @@ import { constructMetadata } from "@/lib/seo/metadata";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import CartClient from "../../cart/CartClient";
-import { SITE_URL } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
@@ -31,5 +30,11 @@ export default async function LocaleCartPage({
   if (!["en", "ar"].includes(lang)) notFound();
   const locale = lang as Locale;
   const dict = await getDictionary(locale);
-  return <CartClient locale={locale} dict={dict.cart} />;
+  return (
+    <CartClient
+      locale={locale}
+      dict={dict.cart}
+      comingSoonDict={dict.comingSoon}
+    />
+  );
 }
