@@ -1,7 +1,26 @@
 @import "tailwindcss";
 
 @layer base {
-  * {
+  /* LTR pages: Poppins */
+  :root,
+  [dir="ltr"] * {
+    font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+  }
+
+  /* RTL pages: Cairo — override with Arabic geometric font */
+  [dir="rtl"] * {
+    font-family: var(--font-cairo), 'Cairo', sans-serif !important;
+    line-height: 1.8; /* Arabic needs slightly more line-height than Latin at same size */
+  }
+
+  /* Force LTR on inherently directional inputs even inside RTL pages */
+  [dir="rtl"] input[type="email"],
+  [dir="rtl"] input[type="tel"],
+  [dir="rtl"] input[type="number"],
+  [dir="rtl"] input[type="password"],
+  [dir="rtl"] .input-ltr {
+    direction: ltr !important;
+    text-align: left !important;
     font-family: var(--font-poppins), 'Poppins', sans-serif !important;
   }
 }
@@ -28,3 +47,14 @@ body::-webkit-scrollbar {
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/* RTL: flip horizontal carousels so they scroll right-to-left naturally */
+[dir="rtl"] .carousel-scroll {
+  direction: rtl;
+}
+
+/*
+ * NOTE: Do NOT override max-w-* or mx-auto here for [dir="rtl"].
+ * The browser's RTL flex/grid layout handles mirroring automatically.
+ * Overriding max-width would break the centered container and remove side margins.
+ */

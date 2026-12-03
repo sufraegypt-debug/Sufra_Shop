@@ -64,9 +64,35 @@ const FALLBACK_PARTNERSHIP_TYPES: PartnershipType[] = [
   },
 ];
 
-export default function PartnershipsClient() {
+interface PartnershipsClientProps {
+  locale?: "en" | "ar";
+  dict?: Record<string, string>;
+}
+
+export default function PartnershipsClient({ locale = "en", dict }: PartnershipsClientProps) {
   const [types, setTypes] = useState<PartnershipType[]>(FALLBACK_PARTNERSHIP_TYPES);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "";
+
+  const t = {
+    heroTitle: isRtl ? "شراكات\nسفرة" : "Sufra\nPartnerships",
+    getStarted: dict?.getStarted ?? (isRtl ? "ابدأ دلوقتي" : "Get Started"),
+    typesTitle: isRtl ? "إيه الشراكة المناسبة ليك؟" : "Whats The Right Partnership For You?",
+    typesSub: isRtl ? "سواء كنت شركة أو جامعة أو مجمع، سفرة عندها باقة شراكات مخصصة لنموك." : "Whether you represent a corporation, university, compound, or retail store, Sufra offers tailored partnership packages built for your growth.",
+    partnerTag: isRtl ? "برنامج شركاء سفرة" : "Sufra Partner Program",
+    howTitle: isRtl ? "إزاي بتشتغل؟" : "How It Works?",
+    step1Num: isRtl ? "الخطوة 1" : "STEP 1",
+    step1Title: isRtl ? "بتقدّم إنتا" : "You Apply",
+    step1Desc: isRtl ? "املإ نموذج الشراكة ببيانات مؤسستك." : "Fill out our quick partnership inquiry form with basic details about your organization or business model.",
+    step2Num: isRtl ? "الخطوة 2" : "STEP 2",
+    step2Title: isRtl ? "بنراجع طلبك" : "We Review",
+    step2Desc: isRtl ? "فريقنا بيراجع طلبك خلال 48 ساعة ويحضّر باقة التوزيع." : "Our partnership team reviews your request within 48 hours to tailor the ideal Sufra distribution package.",
+    step3Num: isRtl ? "الخطوة 3" : "STEP 3",
+    step3Title: isRtl ? "انطلق" : "Launch",
+    step3Desc: isRtl ? "فعّل شراكتك  واستلم بوكسات سفرة." : "Activate your partnership, rollout Sufra meal kits, and start delivering authentic food experiences.",
+    ctaTitle: isRtl ? "خليك شريك سفرة دلوقتي" : "BECOME A SUFRA PARTNER TODAY",
+  };
 
   // Fetch partnership types from dynamic API
   useEffect(() => {
@@ -111,16 +137,18 @@ export default function PartnershipsClient() {
         {/* Hero Content */}
         <div className="relative z-10 text-center max-w-xl mx-auto">
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-semibold text-[#ED1C24] tracking-tight leading-tight mb-6">
-            Sufra
-            <br />
-            Partnerships
+            {isRtl ? (
+              <>شراكات<br />سفرة</>
+            ) : (
+              <>Sufra<br />Partnerships</>
+            )}
           </h1>
 
           <Link
-            href="/partnerships/apply"
+            href={`${prefix}/partnerships/apply`}
             className="inline-block bg-[#ED1C24] hover:bg-[#d0161d] text-white font-semibold text-sm sm:text-base px-10 py-3 rounded-full shadow-md transition-all transform hover:scale-103 active:scale-97 cursor-pointer"
           >
-            Get Started
+            {t.getStarted}
           </Link>
         </div>
       </section>
@@ -128,10 +156,10 @@ export default function PartnershipsClient() {
       {/* 3. PARTNERSHIP TYPES SECTION */}
       <section className="mb-16 text-center">
         <h2 className="text-2xl sm:text-3xl font-semibold text-[#ED1C24] tracking-tight mb-3">
-          Whats The Right Partnership For You ?
+          {t.typesTitle}
         </h2>
         <p className="text-sm text-gray-500 max-w-2xl mx-auto mb-10 font-medium leading-relaxed px-4">
-          Whether you represent a corporation, university, compound, or retail store, Sufra offers tailored partnership packages built for your growth.
+          {t.typesSub}
         </p>
 
         {/* Carousel Wrapper */}
@@ -164,7 +192,7 @@ export default function PartnershipsClient() {
 
                   <div className="pt-4 border-t border-yellow-400/40">
                     <span className="text-[11px] font-semibold text-[#ED1C24] uppercase tracking-wider">
-                      Sufra Partner Program
+                      {t.partnerTag}
                     </span>
                   </div>
                 </div>
@@ -184,42 +212,36 @@ export default function PartnershipsClient() {
         </div>
 
         <Link
-          href="/partnerships/apply"
+          href={`${prefix}/partnerships/apply`}
           className="inline-block bg-[#ED1C24] hover:bg-[#d0161d] text-white font-semibold text-sm sm:text-base px-10 py-3 rounded-full shadow-md transition-all transform hover:scale-103 active:scale-97 cursor-pointer"
         >
-          Get Started
+          {t.getStarted}
         </Link>
       </section>
 
       {/* 4. HOW IT WORKS SECTION */}
       <section className="mb-20 text-center">
         <h2 className="text-2xl sm:text-3xl font-semibold text-[#ED1C24] tracking-tight mb-12">
-          How It Works ?
+          {t.howTitle}
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto px-4">
           <div className="flex flex-col items-center text-center">
-            <span className="text-3xl font-semibold text-[#ED1C24] mb-2 tracking-tight">STEP 1</span>
-            <h3 className="text-lg font-bold text-[#ED1C24] mb-2">You Apply</h3>
-            <p className="text-xs sm:text-sm text-gray-600 font-medium leading-relaxed max-w-xs">
-              Fill out our quick partnership inquiry form with basic details about your organization or business model.
-            </p>
+            <span className="text-3xl font-semibold text-[#ED1C24] mb-2 tracking-tight">{t.step1Num}</span>
+            <h3 className="text-lg font-bold text-[#ED1C24] mb-2">{t.step1Title}</h3>
+            <p className="text-xs sm:text-sm text-gray-600 font-medium leading-relaxed max-w-xs">{t.step1Desc}</p>
           </div>
 
           <div className="flex flex-col items-center text-center">
-            <span className="text-3xl font-semibold text-[#ED1C24] mb-2 tracking-tight">STEP 2</span>
-            <h3 className="text-lg font-bold text-[#ED1C24] mb-2">We Review</h3>
-            <p className="text-xs sm:text-sm text-gray-600 font-medium leading-relaxed max-w-xs">
-              Our partnership team reviews your request within 48 hours to tailor the ideal Sufra distribution package.
-            </p>
+            <span className="text-3xl font-semibold text-[#ED1C24] mb-2 tracking-tight">{t.step2Num}</span>
+            <h3 className="text-lg font-bold text-[#ED1C24] mb-2">{t.step2Title}</h3>
+            <p className="text-xs sm:text-sm text-gray-600 font-medium leading-relaxed max-w-xs">{t.step2Desc}</p>
           </div>
 
           <div className="flex flex-col items-center text-center">
-            <span className="text-3xl font-semibold text-[#ED1C24] mb-2 tracking-tight">STEP 3</span>
-            <h3 className="text-lg font-bold text-[#ED1C24] mb-2">Launch</h3>
-            <p className="text-xs sm:text-sm text-gray-600 font-medium leading-relaxed max-w-xs">
-              Activate your partnership, rollout Sufra meal kits, and start delivering authentic food experiences.
-            </p>
+            <span className="text-3xl font-semibold text-[#ED1C24] mb-2 tracking-tight">{t.step3Num}</span>
+            <h3 className="text-lg font-bold text-[#ED1C24] mb-2">{t.step3Title}</h3>
+            <p className="text-xs sm:text-sm text-gray-600 font-medium leading-relaxed max-w-xs">{t.step3Desc}</p>
           </div>
         </div>
       </section>
@@ -237,16 +259,18 @@ export default function PartnershipsClient() {
 
         <div className="relative z-20 px-4 py-8 max-w-2xl mx-auto flex flex-col items-center">
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-semibold text-white tracking-tight leading-tight mb-6 drop-shadow-md">
-            BECOME A SUFRA
-            <br />
-            PARTNER TODAY
+            {isRtl ? (
+              t.ctaTitle
+            ) : (
+              <>BECOME A SUFRA<br />PARTNER TODAY</>
+            )}
           </h2>
 
           <Link
-            href="/partnerships/apply"
+            href={`${prefix}/partnerships/apply`}
             className="inline-block bg-[#ED1C24] hover:bg-[#d0161d] text-white font-semibold text-sm sm:text-base px-10 py-3 rounded-full shadow-lg transition-all transform hover:scale-103 active:scale-97 cursor-pointer"
           >
-            Get Started
+            {t.getStarted}
           </Link>
         </div>
       </section>

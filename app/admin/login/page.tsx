@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import logo from "@/public/sufraLogoRed.svg";
 
-export default function AdminLoginPage() {
+// Inner component isolates useSearchParams() inside a Suspense boundary
+function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
@@ -120,5 +121,18 @@ export default function AdminLoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+// Suspense boundary required because AdminLoginForm uses useSearchParams()
+export default function AdminLoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-4 border-[#E52829] border-t-transparent" />
+      </div>
+    }>
+      <AdminLoginForm />
+    </Suspense>
   );
 }

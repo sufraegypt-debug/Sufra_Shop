@@ -5,8 +5,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-export default function LoginClient() {
+type Locale = "en" | "ar";
+
+interface LoginClientProps {
+  locale?: Locale;
+  dict?: Record<string, string>;
+}
+
+export default function LoginClient({ locale = "en", dict }: LoginClientProps) {
   const router = useRouter();
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "";
 
   // Form states
   const [email, setEmail] = useState("");
@@ -40,9 +49,9 @@ export default function LoginClient() {
       localStorage.setItem("sufra_token", token);
       window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
     }
-    setSuccessMessage(`Welcome back, ${user.fullName || user.email}!`);
+    setSuccessMessage(`${isRtl ? "أهلاً " : "Welcome back, "} ${user.fullName || user.email}!`);
     setTimeout(() => {
-      router.push("/");
+      router.push(prefix || "/en");
     }, 400);
   };
 
@@ -53,7 +62,7 @@ export default function LoginClient() {
     setSuccessMessage(null);
 
     if (!email || !password) {
-      setErrorMessage("Please enter both email and password.");
+      setErrorMessage(isRtl ? "من فضلك ادخل الإيميل وكلمة السر." : "Please enter both email and password.");
       return;
     }
 
@@ -273,10 +282,10 @@ export default function LoginClient() {
             <div className="text-center pt-3 border-t border-gray-100">
               <span className="text-xs text-gray-500">Don't have an account? </span>
               <Link
-                href="/signup"
+                href={`${prefix}/signup`}
                 className="text-xs font-bold text-[#EC1C24] hover:underline"
               >
-                Sign up
+                {isRtl ? "إنشئ حساب" : "Sign up"}
               </Link>
             </div>
           </div>

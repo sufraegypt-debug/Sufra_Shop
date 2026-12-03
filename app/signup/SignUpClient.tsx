@@ -5,8 +5,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-export default function SignUpClient() {
+type Locale = "en" | "ar";
+
+interface SignUpClientProps {
+  locale?: Locale;
+  dict?: Record<string, string>;
+}
+
+export default function SignUpClient({ locale = "en", dict }: SignUpClientProps) {
   const router = useRouter();
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "";
 
   // Wizard Step: "FORM" -> "VERIFY_CODE"
   const [step, setStep] = useState<"FORM" | "VERIFY_CODE">("FORM");
@@ -59,9 +68,9 @@ export default function SignUpClient() {
     }
 
     if (isGoogle) {
-      setSuccessMessage(`Welcome to Sufra, ${user.fullName || user.email}!`);
+      setSuccessMessage(`${isRtl ? "منور سفرة" : "Welcome to Sufra,"} ${user.fullName || user.email}!`);
       setTimeout(() => {
-        router.push("/");
+        router.push(prefix || "/en");
       }, 400);
     } else {
       // Transition to Email Verification Code Screen
@@ -156,7 +165,7 @@ export default function SignUpClient() {
       } else {
         setSuccessMessage("Email verified successfully! Welcome to Sufra.");
         setTimeout(() => {
-          router.push("/");
+          router.push(prefix || "/en");
         }, 1000);
       }
     } catch (err: any) {
@@ -401,12 +410,12 @@ export default function SignUpClient() {
 
               {/* Toggle to Login */}
               <div className="text-center pt-3">
-                <span className="text-xs text-gray-500">Already have an account? </span>
+                <span className="text-xs text-gray-500">{isRtl ? "عندك حساب فعلا?" : "Already have an account?"} </span>
                 <Link
-                  href="/login"
+                  href={`${prefix}/login`}
                   className="text-xs font-bold text-[#EC1C24] hover:underline"
                 >
-                  Log in
+                  {isRtl ? "سجّل دخول" : "Log in"}
                 </Link>
               </div>
             </>

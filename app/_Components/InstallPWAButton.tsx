@@ -81,7 +81,7 @@ export default function InstallPWAButton() {
 
       {/* iOS Instructions Tooltip */}
       {showIosGuide && (
-        <div className="absolute left-0 bottom-full mb-3 w-64 bg-white text-gray-900 text-xs rounded-xl p-3 shadow-2xl border border-gray-200 z-50">
+        <div className="absolute start-0 bottom-full mb-3 w-64 bg-white text-gray-900 text-xs rounded-xl p-3 shadow-2xl border border-gray-200 z-50">
           <p className="font-bold mb-1">To Install on iPhone/iPad:</p>
           <p className="text-gray-600 mb-1">1. Tap Safari Share button ⎋</p>
           <p className="text-gray-600">2. Select <span className="font-bold text-[#ED1C24]">Add to Home Screen ➕</span></p>

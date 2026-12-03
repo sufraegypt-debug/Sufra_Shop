@@ -7,12 +7,16 @@ import { Founder } from "@/lib/modules/founders/founderService";
 
 interface FounderDetailViewProps {
   founderId?: string;
+  locale?: "en" | "ar";
+  dict?: Record<string, string>;
 }
 
-export default function FounderDetailView({ founderId }: FounderDetailViewProps) {
+export default function FounderDetailView({ founderId, locale = "en", dict }: FounderDetailViewProps) {
   const [founder, setFounder] = useState<Founder | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "/en";
 
   useEffect(() => {
     async function fetchFounderData() {
@@ -98,16 +102,16 @@ export default function FounderDetailView({ founderId }: FounderDetailViewProps)
               !
             </div>
             <h2 className="text-2xl font-bold text-gray-900 mb-2">
-              Founder Profile Not Found
+              {isRtl ? "ما لقيناش الملف ده" : "Founder Profile Not Found"}
             </h2>
             <p className="text-gray-600 mb-6 text-sm">
-              {error || "We couldn't find the requested founder details."}
+              {error || (isRtl ? "ما قدرناش نجيب تفاصيل المؤسس." : "We couldn't find the requested founder details.")}
             </p>
             <Link
-              href="/"
+              href={`${prefix}/`}
               className="inline-flex items-center justify-center bg-[#ED1C24] text-white px-6 py-2.5 rounded-full font-medium text-sm hover:bg-[#c9151c] transition-colors"
             >
-              Back to Home
+              {isRtl ? "الرئيسية" : "Back to Home"}
             </Link>
           </div>
         ) : (
@@ -147,24 +151,24 @@ export default function FounderDetailView({ founderId }: FounderDetailViewProps)
             </div>
 
             {/* Right Column: Founder Details & Bio */}
-            <div className="flex flex-col justify-center text-left">
+            <div className="flex flex-col justify-center text-start">
               {/* Name */}
-              <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-gray-900 leading-tight tracking-tight mb-2">
+              <h1 dir="auto" className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-gray-900 leading-tight tracking-tight mb-2">
                 {founder.name}
               </h1>
 
               {/* Title / Role */}
-              <p className="text-xl sm:text-2xl font-medium text-gray-700 mb-6">
+              <p dir="auto" className="text-xl sm:text-2xl font-medium text-gray-700 mb-6">
                 {founder.title}
               </p>
 
               {/* Bio Text */}
-              <p className="text-gray-700 text-base sm:text-lg leading-relaxed font-normal mb-8 max-w-xl">
+              <p dir="auto" className="text-gray-700 text-base sm:text-lg leading-relaxed font-normal mb-8 max-w-xl">
                 {founder.bio}
               </p>
 
               {/* Social Links Row */}
-              <div className="flex items-center space-x-3.5">
+              <div className="flex items-center gap-3.5">
                 {/* Facebook Link */}
                 {founder.socialLinks.facebook && (
                   <a

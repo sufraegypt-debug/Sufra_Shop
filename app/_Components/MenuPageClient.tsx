@@ -1,0 +1,298 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import defaultMealImg from "@/public/Meal.svg";
+import type { Locale } from "@/lib/i18n.shared";
+
+interface Product {
+  id: string;
+  name: string;
+  nameAr?: string;
+  slug: string;
+  shortDescription?: string;
+  shortDescriptionAr?: string;
+  description?: string;
+  descriptionAr?: string;
+  basePrice: number;
+  discountedPrice: number;
+  discountBadge?: string;
+  imageUrl?: string;
+  category?: { id: string; name: string; nameAr?: string; slug: string };
+  ingredients?: Array<{ name: string }>;
+}
+
+interface MenuPageClientProps {
+  locale?: Locale;
+  dict?: Record<string, string>;
+}
+
+export default function MenuPageClient({ locale = "en", dict }: MenuPageClientProps) {
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "/en";
+
+  const t = {
+    search: dict?.searchPlaceholder ?? (isRtl ? "ابحث" : "Search"),
+    protein: dict?.filterProtein ?? (isRtl ? "البروتين" : "Protein"),
+    price: dict?.filterPriceCategory ?? (isRtl ? "الفئة السعرية" : "Price Category"),
+    category: dict?.filterCategory ?? (isRtl ? "الفئة" : "Category"),
+    clearAll: dict?.clearAll ?? (isRtl ? "مسح الكل" : "Clean All"),
+    results: dict?.results ?? (isRtl ? "نتيجة" : "Results"),
+    noResults: dict?.noResults ?? (isRtl ? "مفيش بوكسات بتناسب الفلتر ده." : "No meal kits found matching your criteria."),
+    clearFilters: dict?.clearAllFilters ?? (isRtl ? "مسح كل الفلاتر" : "Clear all filters"),
+    loading: dict?.loading ?? (isRtl ? "بنحمّل المنيو..." : "Loading Menu Items..."),
+    addToCart: dict?.addToCart ?? (isRtl ? "ضيف للسلة" : "Add to cart"),
+    addedToCart: dict?.addedToCart ?? (isRtl ? "اتضاف للسلة!" : "Added to your cart!"),
+    cartError: dict?.addToCartError ?? (isRtl ? "مقدرناش نضيف المنتج." : "Could not add item to cart."),
+    netError: dict?.networkError ?? (isRtl ? "خطأ في الشبكة. حاول تاني." : "Network error. Could not add item to cart."),
+    beef: dict?.proteinBeef ?? (isRtl ? "لحمة" : "Beef"),
+    chicken: dict?.proteinChicken ?? (isRtl ? "فراخ" : "Chicken"),
+    pasta: dict?.proteinPasta ?? (isRtl ? "مكرونة" : "Pasta"),
+    u150: dict?.priceUnder150 ?? (isRtl ? "أقل من 150 جنيه" : "Under 150 EGP"),
+    m150: dict?.price150to250 ?? (isRtl ? "150 - 250 جنيه" : "150 - 250 EGP"),
+    a250: dict?.priceAbove250 ?? (isRtl ? "أكتر من 250 جنيه" : "Above 250 EGP"),
+    egp: dict?.egp ?? (isRtl ? "جنيه" : "EGP"),
+  };
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string; nameAr?: string; slug: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedProtein, setSelectedProtein] = useState("All");
+  const [selectedPriceRange, setSelectedPriceRange] = useState("All");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchMenuData() {
+      try {
+        setLoading(true);
+        const [prodRes, catRes] = await Promise.all([
+          fetch("/api/v1/products"),
+          fetch("/api/v1/categories"),
+        ]);
+        const prodJson = await prodRes.json();
+        const catJson = await catRes.json();
+        if (prodJson.success && Array.isArray(prodJson.data)) setProducts(prodJson.data);
+        if (catJson.success && Array.isArray(catJson.data)) setCategories(catJson.data);
+      } catch (err) {
+        console.error("Failed to load menu data:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchMenuData();
+  }, []);
+
+  const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const res = await fetch("/api/v1/cart/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id, quantity: 1, customizationData: [] }),
+      });
+      const json = await res.json();
+      setFeedbackMsg(json.success ? `${t.addedToCart}` : (json.message || t.cartError));
+      setTimeout(() => setFeedbackMsg(null), 3000);
+    } catch {
+      setFeedbackMsg(t.netError);
+      setTimeout(() => setFeedbackMsg(null), 3000);
+    }
+  };
+
+  const displayName = (p: Product) => isRtl && p.nameAr ? p.nameAr : p.name;
+  const displayCatName = (cat: { name: string; nameAr?: string }) => isRtl && cat.nameAr ? cat.nameAr : cat.name;
+
+  const filteredProducts = products.filter((p) => {
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const nm = displayName(p).toLowerCase().includes(q);
+      const dc = ((isRtl ? p.descriptionAr : p.description) || p.shortDescription || "").toLowerCase().includes(q);
+      if (!nm && !dc) return false;
+    }
+    if (selectedCategory !== "All") {
+      if (!p.category) return false;
+      if (p.category.id !== selectedCategory && p.category.slug !== selectedCategory) return false;
+    }
+    if (selectedPriceRange === "Under 150" && p.discountedPrice >= 150) return false;
+    if (selectedPriceRange === "150 - 250" && (p.discountedPrice < 150 || p.discountedPrice > 250)) return false;
+    if (selectedPriceRange === "Above 250" && p.discountedPrice <= 250) return false;
+    if (selectedProtein !== "All" && p.ingredients) {
+      const pName = selectedProtein.toLowerCase();
+      if (!p.ingredients.some((i) => i.name.toLowerCase().includes(pName))) return false;
+    }
+    return true;
+  });
+
+  const clearAllFilters = () => {
+    setSearchQuery(""); setSelectedProtein("All"); setSelectedPriceRange("All"); setSelectedCategory("All");
+  };
+
+  const hasActiveFilters = searchQuery !== "" || selectedProtein !== "All" || selectedPriceRange !== "All" || selectedCategory !== "All";
+  const selectedCategoryObj = categories.find((c) => c.id === selectedCategory || c.slug === selectedCategory);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-white text-gray-900">
+      {feedbackMsg && (
+        <div className={`fixed top-24 z-50 bg-[#ED1C24] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold animate-bounce ${isRtl ? "left-6" : "right-6"}`}>
+          {feedbackMsg}
+        </div>
+      )}
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-16">
+        {/* HERO BANNER */}
+        <section className="w-full bg-[#FFEF43] rounded-b-[36px] sm:rounded-b-[48px] relative overflow-hidden flex items-center justify-center min-h-[220px] sm:min-h-[280px] md:min-h-[340px] shadow-xs mb-8">
+          <div className="absolute inset-0 w-full h-full pointer-events-none">
+            <Image src="/menue/pattern.svg" alt="Sufra Graphic Pattern" fill className="object-cover object-center" priority />
+          </div>
+          <div className="relative z-10 w-full max-w-xl h-48 sm:h-64 md:h-72 flex items-center justify-center p-2">
+            <Image src="/menue/50d8cecb-f060-4ab5-a9f9-89415e01d469-Photoroom.png" alt="Sufra Promotional Dish" width={480} height={320} className="object-contain max-h-full drop-shadow-xl transform hover:scale-103 transition-transform duration-300" priority />
+          </div>
+        </section>
+
+        {/* SEARCH + FILTERS */}
+        <section className="flex flex-col md:flex-row items-center justify-between gap-4 mb-4">
+          <div className="w-full md:w-auto flex items-center gap-2">
+            <div className="relative flex items-center w-full md:w-80">
+              <input
+                type="text"
+                placeholder={t.search}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                dir="auto"
+                className={`w-full bg-white border border-gray-200 rounded-full py-2.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors ${isRtl ? "pr-5 pl-12" : "pl-5 pr-12"}`}
+              />
+              <button type="button" aria-label={t.search} className="absolute end-1 w-9 h-9 bg-[#FFEF43] rounded-full flex items-center justify-center hover:bg-[#ffe710] transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-black stroke-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div className="w-full md:w-auto flex items-center gap-3 overflow-x-auto whitespace-nowrap pb-2 md:pb-0 scrollbar-none justify-start md:justify-end">
+            {[
+              { value: selectedProtein, setter: setSelectedProtein, label: t.protein, options: [{ v: "All", l: t.protein }, { v: "Beef", l: t.beef }, { v: "Chicken", l: t.chicken }, { v: "Pasta", l: t.pasta }] },
+              { value: selectedPriceRange, setter: setSelectedPriceRange, label: t.price, options: [{ v: "All", l: t.price }, { v: "Under 150", l: t.u150 }, { v: "150 - 250", l: t.m150 }, { v: "Above 250", l: t.a250 }] },
+            ].map((filter) => (
+              <div key={filter.label} className="relative shrink-0">
+                <select
+                  value={filter.value}
+                  onChange={(e) => filter.setter(e.target.value)}
+                  className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full ps-5 pe-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
+                  dir="auto"
+                >
+                  {filter.options.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                </select>
+                <div className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-gray-500">
+                  <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
+                </div>
+              </div>
+            ))}
+
+            <div className="relative shrink-0">
+              <select
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+                className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full ps-5 pe-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
+                dir="auto"
+              >
+                <option value="All">{t.category}</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{displayCatName(c)}</option>)}
+              </select>
+              <div className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-gray-500">
+                <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FILTER CHIPS */}
+        <section className="mb-6">
+          <div className="flex items-center flex-wrap gap-2.5 mb-2">
+            {hasActiveFilters && (
+              <button onClick={clearAllFilters} className="bg-[#FDE8E8] text-[#ED1C24] hover:bg-[#fbd0d0] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer">
+                <span>{t.clearAll}</span>
+                <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
+              </button>
+            )}
+            {selectedCategoryObj && (
+              <div className="bg-[#FDE8E8] text-[#ED1C24] border border-red-100 rounded-full px-3.5 py-1 text-xs font-semibold flex items-center gap-1.5">
+                <span>{displayCatName(selectedCategoryObj)}</span>
+                <button onClick={() => setSelectedCategory("All")} className="hover:text-red-800 cursor-pointer"><svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" /></svg></button>
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 font-medium ps-1">
+            {filteredProducts.length} {t.results}
+          </p>
+        </section>
+
+        {/* PRODUCT GRID */}
+        {loading ? (
+          <div className="py-20 text-center">
+            <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#ED1C24] border-t-transparent mb-4" />
+            <p className="text-gray-500 font-medium text-sm">{t.loading}</p>
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="py-20 text-center bg-gray-50 rounded-2xl border border-gray-100 my-8">
+            <p className="text-gray-600 font-semibold text-base mb-2">{t.noResults}</p>
+            <button onClick={clearAllFilters} className="text-[#ED1C24] font-bold text-sm underline hover:text-[#d0161d]">{t.clearFilters}</button>
+          </div>
+        ) : (
+          <section className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 mb-20">
+            {filteredProducts.map((item, index) => {
+              const bgVariant = index % 2 === 0 ? "yellow" : "red";
+              const badgeBg = index % 2 === 0 ? "red" : "yellow";
+              const name = displayName(item);
+              const desc = (isRtl ? item.shortDescriptionAr || item.descriptionAr : item.shortDescription || item.description) || (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.");
+
+              return (
+                <div key={item.id} className="bg-white border border-gray-200/90 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200 group">
+                  <Link href={`${prefix}/products/${item.slug}`} className="block">
+                    <div className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3.5 transition-transform duration-300 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"}`}>
+                      <div className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"}`}>
+                        {item.discountBadge || "20%"}
+                      </div>
+                      <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
+                        <Image src={item.imageUrl || defaultMealImg} alt={name} width={140} height={110} className="object-contain drop-shadow-sm" />
+                      </div>
+                    </div>
+                  </Link>
+
+                  <div className="px-1 flex-1 flex flex-col justify-between">
+                    <div>
+                      <Link href={`${prefix}/products/${item.slug}`}>
+                        <h3 dir="auto" className="text-2xl font-extrabold text-gray-900 leading-tight mb-1 group-hover:text-[#ED1C24] transition-colors">{name}</h3>
+                      </Link>
+                      <p dir="auto" className="text-xs text-gray-500 font-medium mb-3 line-clamp-1">{desc}</p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="flex items-center gap-1.5" dir="ltr">
+                        <span className="text-sm font-extrabold text-gray-900">{item.discountedPrice} {t.egp}</span>
+                        <span className="text-xs font-bold text-[#ED1C24] line-through">{item.basePrice}</span>
+                      </div>
+                      <button
+                        onClick={(e) => handleAddToCart(e, item)}
+                        aria-label={`${t.addToCart} ${name}`}
+                        className="w-7 h-7 rounded-lg bg-[#ED1C24] text-white flex items-center justify-center hover:bg-[#d0161d] active:scale-95 transition-all shadow-sm cursor-pointer"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 stroke-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}

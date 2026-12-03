@@ -14,6 +14,10 @@ export interface MetadataOptions {
   noIndex?: boolean;
   type?: "website" | "article";
   publishedTime?: string;
+  /** "en" | "ar" — drives og:locale and hreflang generation */
+  locale?: "en" | "ar";
+  /** Explicit hreflang alternate URLs — if not provided, derived from slug */
+  alternates?: { en?: string; ar?: string };
 }
 
 export function constructMetadata({
@@ -23,9 +27,29 @@ export function constructMetadata({
   image = `${SITE_URL}/sufraLogoRed.svg`,
   noIndex = false,
   type = "website",
+  locale = "en",
+  alternates: altUrls,
 }: MetadataOptions = {}): Metadata {
   const url = `${SITE_URL}${slug ? (slug.startsWith("/") ? slug : `/${slug}`) : ""}`;
-  const fullTitle = title ? `${title} | ${SITE_NAME}` : DEFAULT_TITLE;
+  const fullTitle = title ? `${title}` : DEFAULT_TITLE;
+  const ogLocale = locale === "ar" ? "ar_EG" : "en_EG";
+
+  // Build hreflang alternates
+  const hreflangAlternates: Record<string, string> = {};
+  if (altUrls?.en) {
+    hreflangAlternates["en"] = altUrls.en;
+  }
+  if (altUrls?.ar) {
+    hreflangAlternates["ar"] = altUrls.ar;
+  }
+
+  // Auto-derive counterpart URL from slug when no explicit alternates given
+  if (!altUrls?.en && !altUrls?.ar && slug) {
+    const cleanSlug = slug.startsWith("/ar") ? slug.slice(3) || "/" : slug;
+    hreflangAlternates["en"] = `${SITE_URL}${cleanSlug}`;
+    hreflangAlternates["ar"] = `${SITE_URL}/ar${cleanSlug === "/" ? "" : cleanSlug}`;
+    hreflangAlternates["x-default"] = `${SITE_URL}${cleanSlug}`;
+  }
 
   return {
     title: fullTitle,
@@ -41,13 +65,16 @@ export function constructMetadata({
     },
     alternates: {
       canonical: url,
+      ...(Object.keys(hreflangAlternates).length > 0
+        ? { languages: hreflangAlternates as Record<string, string> }
+        : {}),
     },
     openGraph: {
       title: fullTitle,
       description,
       url,
       siteName: SITE_NAME,
-      locale: "en_EG",
+      locale: ogLocale,
       type,
       images: [
         {

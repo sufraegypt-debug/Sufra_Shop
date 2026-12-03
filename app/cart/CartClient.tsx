@@ -35,11 +35,40 @@ interface CartData {
   total: number;
 }
 
-export default function CartClient() {
+interface CartClientProps {
+  locale?: import("@/lib/i18n.shared").Locale;
+  dict?: Record<string, string>;
+}
+
+export default function CartClient({ locale = "en", dict }: CartClientProps) {
   const [cart, setCart] = useState<CartData | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "";
+
+  const t = {
+    title: dict?.title ?? (isRtl ? "سلتك" : "Your Sufra Basket"),
+    subtitle: isRtl ? "بوكسات وجبات مصرية أصيلة جاهزة لمطبخك." : "Fresh, authentic Egyptian meal kits prepared for your kitchen.",
+    loading: dict?.loading ?? (isRtl ? "بنحمّل السلة..." : "Loading your basket..."),
+    empty: dict?.empty ?? (isRtl ? "السلة فاضية" : "Your Basket is Empty"),
+    emptyDesc: isRtl ? "لسا ضفتش بوكسات" : "Looks like you haven't added any delicious meal kits to your basket yet.",
+    browse: dict?.browseCta ?? (isRtl ? "تصفّح المنيو" : "Explore Menu"),
+    items: isRtl ? "منتجات في السلة" : "Cart Items",
+    addMore: isRtl ? "+ ضيف أكتر" : "+ Add More Items",
+    each: isRtl ? "للواحدة" : "each",
+    summary: isRtl ? "ملخص الطلب" : "Order Summary",
+    subtotal: dict?.subtotal ?? (isRtl ? "الإجمالي قبل التوصيل" : "Subtotal"),
+    delivery: dict?.deliveryFee ?? (isRtl ? "مصاريف التوصيل" : "Delivery Fee"),
+    total: dict?.total ?? (isRtl ? "الإجمالي" : "Total"),
+    checkout: dict?.checkout ?? (isRtl ? "تأكيد الطلب" : "Proceed to Checkout"),
+    egp: dict?.egp ?? (isRtl ? "جنيه" : "EGP"),
+    updateErr: dict?.updateError ?? (isRtl ? "مقدرناش نحدّث الكمية" : "Failed to update item quantity."),
+    removeErr: dict?.removeError ?? (isRtl ? "مقدرناش نشيل المنتج" : "Failed to remove item."),
+    networkErr: isRtl ? "خطأ في الشبكة." : "Network error. Please try again.",
+  };
 
   // Fetch real cart data from API
   const fetchCart = async () => {
@@ -80,10 +109,10 @@ export default function CartClient() {
         setCart(json.data);
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count: json.data.itemCount } }));
       } else {
-        setErrorMsg(json.message || "Failed to update item quantity.");
+        setErrorMsg(json.message || t.updateErr);
       }
-    } catch (err) {
-      setErrorMsg("Error updating cart item.");
+    } catch {
+      setErrorMsg(t.networkErr);
     } finally {
       setActionLoadingId(null);
     }
@@ -101,10 +130,10 @@ export default function CartClient() {
         setCart(json.data);
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count: json.data.itemCount } }));
       } else {
-        setErrorMsg(json.message || "Failed to remove item.");
+        setErrorMsg(json.message || t.removeErr);
       }
-    } catch (err) {
-      setErrorMsg("Error removing item from cart.");
+    } catch {
+      setErrorMsg(t.networkErr);
     } finally {
       setActionLoadingId(null);
     }
@@ -115,10 +144,10 @@ export default function CartClient() {
       {/* Banner Section */}
       <section className="w-full bg-[#FFEF43] rounded-b-[36px] sm:rounded-b-[48px] relative overflow-hidden flex flex-col items-center justify-center min-h-[160px] sm:min-h-[200px] shadow-xs mb-8 p-6 text-center">
         <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#ED1C24] tracking-tight mb-2">
-          Your Sufra Basket
+          {t.title}
         </h1>
         <p className="text-xs sm:text-sm text-gray-800 font-semibold max-w-md">
-          Fresh, authentic Egyptian meal kits prepared for your kitchen.
+          {t.subtitle}
         </p>
       </section>
 
@@ -133,7 +162,7 @@ export default function CartClient() {
       {loading ? (
         <div className="py-20 text-center">
           <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#ED1C24] border-t-transparent mb-4"></div>
-          <p className="text-gray-500 font-medium text-sm">Loading your basket...</p>
+          <p className="text-gray-500 font-medium text-sm">{t.loading}</p>
         </div>
       ) : !cart || !cart.items || cart.items.length === 0 ? (
         /* Empty Cart View */
@@ -143,15 +172,15 @@ export default function CartClient() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
             </svg>
           </div>
-          <h2 className="text-2xl font-extrabold text-gray-900 mb-2">Your Basket is Empty</h2>
+          <h2 className="text-2xl font-extrabold text-gray-900 mb-2">{t.empty}</h2>
           <p className="text-gray-500 text-sm font-medium mb-8 max-w-sm mx-auto">
-            Looks like you haven't added any delicious meal kits to your basket yet.
+            {t.emptyDesc}
           </p>
           <Link
-            href="/menu"
+            href={`${prefix}/menu`}
             className="inline-block bg-[#ED1C24] hover:bg-[#d0161d] text-white font-extrabold text-sm px-8 py-3.5 rounded-full shadow-md transition-transform active:scale-95"
           >
-            Explore Menu
+            {t.browse}
           </Link>
         </div>
       ) : (
@@ -159,15 +188,15 @@ export default function CartClient() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Cart Items List */}
           <div className="lg:col-span-8 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-gray-100">
+            <div className={`flex items-center justify-between pb-2 border-b border-gray-100 ${isRtl ? "flex-row-reverse" : ""}`}>
               <h2 className="text-xl font-extrabold text-gray-900">
-                Cart Items ({cart.itemCount})
+                {t.items} ({cart.itemCount})
               </h2>
               <Link
-                href="/menu"
+                href={`${prefix}/menu`}
                 className="text-xs font-bold text-[#ED1C24] hover:underline"
               >
-                + Add More Items
+                {t.addMore}
               </Link>
             </div>
 
@@ -176,8 +205,8 @@ export default function CartClient() {
                 key={item.id}
                 className="bg-white border border-gray-200/90 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs hover:shadow-sm transition-shadow"
               >
-                {/* Left Product Image & Title */}
-                <div className="flex items-center space-x-4">
+                {/* Product Image & Title */}
+                <div className={`flex items-center gap-4 ${isRtl ? "flex-row-reverse" : ""}`}>
                   <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#FFEF43] flex items-center justify-center shrink-0 overflow-hidden">
                     <Image
                       src={item.imageUrl || defaultMealImg}
@@ -188,15 +217,15 @@ export default function CartClient() {
                     />
                   </div>
 
-                  <div className="space-y-1">
+                  <div className={`space-y-1 ${isRtl ? "text-right" : ""}`}>
                     <Link
-                      href={`/products/${item.productSlug}`}
+                      href={`${prefix}/products/${item.productSlug}`}
                       className="text-base sm:text-lg font-extrabold text-gray-900 hover:text-[#ED1C24] transition-colors block leading-tight"
                     >
                       {item.productName}
                     </Link>
-                    <p className="text-xs font-bold text-gray-500">
-                      {item.unitPrice} EGP <span className="font-normal text-gray-400">each</span>
+                    <p className="text-xs font-bold text-gray-500" dir="ltr">
+                      {item.unitPrice} {t.egp} <span className="font-normal text-gray-400">{t.each}</span>
                     </p>
 
                     {/* Customization Badges */}
@@ -205,11 +234,10 @@ export default function CartClient() {
                         {item.customizationData.map((c, idx) => (
                           <span
                             key={idx}
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
-                              c.active === false
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${c.active === false
                                 ? "bg-red-100 text-red-700 line-through"
                                 : "bg-gray-100 text-gray-700"
-                            }`}
+                              }`}
                           >
                             {c.name || "Option"}
                             {c.priceModifier ? ` (+${c.priceModifier} EGP)` : ""}
@@ -246,9 +274,9 @@ export default function CartClient() {
                   </div>
 
                   {/* Subtotal & Delete */}
-                  <div className="text-right flex items-center space-x-3">
-                    <span className="text-base font-extrabold text-gray-900">
-                      {item.subtotal} EGP
+                  <div className={`flex items-center space-x-3 ${isRtl ? "text-left" : "text-right"}`}>
+                    <span className="text-base font-extrabold text-gray-900" dir="ltr">
+                      {item.subtotal} {t.egp}
                     </span>
                     <button
                       onClick={() => handleRemoveItem(item.id)}
@@ -274,29 +302,29 @@ export default function CartClient() {
           {/* Right Column: Order Summary Card */}
           <div className="lg:col-span-4 bg-gray-50 border border-gray-200/90 rounded-3xl p-6 shadow-sm sticky top-24">
             <h2 className="text-xl font-extrabold text-gray-900 mb-6 border-b border-gray-200 pb-3">
-              Order Summary
+              {t.summary}
             </h2>
 
             <div className="space-y-3.5 mb-6 text-sm">
-              <div className="flex items-center justify-between text-gray-600">
-                <span>Subtotal</span>
-                <span className="font-bold text-gray-900">{cart.subtotal} EGP</span>
+              <div className={`flex items-center justify-between text-gray-600 ${isRtl ? "flex-row-reverse" : ""}`}>
+                <span>{t.subtotal}</span>
+                <span className="font-bold text-gray-900" dir="ltr">{cart.subtotal} {t.egp}</span>
               </div>
-              <div className="flex items-center justify-between text-gray-600">
-                <span>Delivery Fee</span>
-                <span className="font-bold text-gray-900">{cart.deliveryFee} EGP</span>
+              <div className={`flex items-center justify-between text-gray-600 ${isRtl ? "flex-row-reverse" : ""}`}>
+                <span>{t.delivery}</span>
+                <span className="font-bold text-gray-900" dir="ltr">{cart.deliveryFee} {t.egp}</span>
               </div>
-              <div className="border-t border-gray-200 pt-3 flex items-center justify-between text-base">
-                <span className="font-black text-gray-900">Total</span>
-                <span className="font-black text-[#ED1C24] text-xl">{cart.total} EGP</span>
+              <div className={`border-t border-gray-200 pt-3 flex items-center justify-between text-base ${isRtl ? "flex-row-reverse" : ""}`}>
+                <span className="font-black text-gray-900">{t.total}</span>
+                <span className="font-black text-[#ED1C24] text-xl" dir="ltr">{cart.total} {t.egp}</span>
               </div>
             </div>
 
             <Link
-              href="/payment"
+              href={`${prefix}/payment`}
               className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
             >
-              Proceed to Checkout
+              {t.checkout}
             </Link>
           </div>
         </div>

@@ -41,8 +41,16 @@ interface ProductDetail {
   };
 }
 
-export default function ProductDetailClient({ slug }: { slug: string }) {
+interface ProductDetailClientProps {
+  slug: string;
+  locale?: import("@/lib/i18n.shared").Locale;
+  dict?: Record<string, string>;
+}
+
+export default function ProductDetailClient({ slug, locale = "en", dict }: ProductDetailClientProps) {
   const router = useRouter();
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "";
 
   // Dynamic Product Data States
   const [product, setProduct] = useState<ProductDetail | null>(null);
@@ -175,14 +183,14 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
     setBuyingNow(true);
     await handleAddToCart();
     setBuyingNow(false);
-    router.push("/payment");
+    router.push(`${prefix}/payment`);
   }
 
   if (loading) {
     return (
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-20 text-center">
         <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#ED1C24] border-t-transparent mb-4"></div>
-        <p className="text-gray-500 font-medium">Loading Sufra Meal Kit...</p>
+        <p className="text-gray-500 font-medium">{isRtl ? "جاري تحميل بوكس الوجبة..." : "Loading Sufra Meal Kit..."}</p>
       </main>
     );
   }
@@ -190,15 +198,15 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
   if (!product) {
     return (
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 py-20 text-center">
-        <h1 className="text-3xl font-extrabold text-gray-900 mb-4">Meal Kit Not Found</h1>
+        <h1 className="text-3xl font-extrabold text-gray-900 mb-4">{isRtl ? "مالقيناش البوكس ده" : "Meal Kit Not Found"}</h1>
         <p className="text-gray-500 text-sm mb-8">
-          The meal kit you are looking for does not exist or has been deactivated.
+          {isRtl ? "البوكس ده مش موجود." : "The meal kit you are looking for does not exist or has been deactivated."}
         </p>
         <Link
-          href="/menu"
+          href={`${prefix}/menu`}
           className="inline-block bg-[#ED1C24] text-white font-bold text-sm px-8 py-3 rounded-full hover:bg-[#d0161d]"
         >
-          Back to Menu
+          {isRtl ? "ارجع للمنيو" : "Back to Menu"}
         </Link>
       </main>
     );
@@ -208,14 +216,14 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
     product.images && product.images.length > 0
       ? product.images
       : product.imageUrl
-      ? [product.imageUrl]
-      : [];
+        ? [product.imageUrl]
+        : [];
 
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12">
 
       {/* 1. HERO SECTION & CAROUSEL */}
-      <section 
+      <section
         onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
         onTouchEnd={(e) => {
           if (touchStartX === null || allImages.length <= 1) return;
@@ -268,9 +276,8 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
               <button
                 key={idx}
                 onClick={() => setActiveImageIndex(idx)}
-                className={`rounded-full transition-all cursor-pointer ${
-                  activeImageIndex === idx ? "bg-[#333333] w-3 h-3" : "bg-[#333333]/40 w-2 h-2"
-                }`}
+                className={`rounded-full transition-all cursor-pointer ${activeImageIndex === idx ? "bg-[#333333] w-3 h-3" : "bg-[#333333]/40 w-2 h-2"
+                  }`}
                 aria-label={`Go to slide ${idx + 1}`}
               />
             ))}
@@ -282,15 +289,17 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
       <section className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start mb-12">
         <div className="md:col-span-7">
           <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-2">
-            {product.name}
+            {isRtl && (product as any).nameAr ? (product as any).nameAr : product.name}
           </h1>
           <p className="text-[#494949] text-base sm:text-lg font-normal leading-relaxed mb-4 max-w-lg">
-            {product.shortDescription || product.description || "Authentic Egyptian meal kit."}
+            {isRtl && ((product as any).shortDescriptionAr || (product as any).descriptionAr)
+              ? ((product as any).shortDescriptionAr || (product as any).descriptionAr)
+              : product.shortDescription || product.description || (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.")}
           </p>
 
-          <div className="flex items-baseline space-x-3">
-            <span className="text-2xl sm:text-3xl font-medium text-[#111111] tracking-tight">
-              {currentPrice} EGP
+          <div className={`flex items-baseline space-x-3 ${isRtl ? "flex-row-reverse" : ""}`}>
+            <span className="text-2xl sm:text-3xl font-medium text-[#111111] tracking-tight" dir="ltr">
+              {currentPrice} {isRtl ? "جنيه" : "EGP"}
             </span>
             {originalPrice > currentPrice && (
               <span className="text-lg sm:text-xl font-medium text-[#ED1C24] line-through">
@@ -306,7 +315,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
             disabled={buyingNow}
             className="w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base sm:text-lg font-bold py-3.5 px-6 rounded-full transition-all flex items-center justify-center cursor-pointer text-center shadow-xs"
           >
-            {buyingNow ? "Processing..." : "Buy Now"}
+            {buyingNow ? (isRtl ? "جاري..." : "Processing...") : (isRtl ? "اشتري دلوقتي" : "Buy Now")}
           </button>
 
           <button
@@ -314,7 +323,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
             disabled={addingToCart}
             className="w-full bg-white border border-[#ED1C24] hover:bg-red-50 active:scale-[0.99] text-[#ED1C24] text-base sm:text-lg font-bold py-3.5 px-6 rounded-full transition-all flex items-center justify-center cursor-pointer text-center"
           >
-            {addingToCart ? "Adding..." : "Add To Basket"}
+            {addingToCart ? (isRtl ? "جاري الإضافة..." : "Adding...") : (isRtl ? "ضيف للسلة" : "Add To Basket")}
           </button>
         </div>
       </section>
@@ -323,7 +332,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
       {product.ingredients && product.ingredients.length > 0 && (
         <section className="mb-14">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-6 tracking-tight">
-            Customize it
+            {isRtl ? "خصّصها" : "Customize it"}
           </h2>
 
           <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-6 mb-8 max-w-4xl pb-4 sm:pb-0 sm:grid sm:grid-cols-3 md:grid-cols-4 scrollbar-none">
@@ -335,9 +344,8 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
               return (
                 <div
                   key={ing.id}
-                  className={`shrink-0 w-[200px] sm:w-auto snap-start bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${
-                    isRemoved ? "opacity-40" : ""
-                  }`}
+                  className={`shrink-0 w-[200px] sm:w-auto snap-start bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${isRemoved ? "opacity-40" : ""
+                    }`}
                 >
                   <div
                     className={`relative w-full h-40 sm:h-44 rounded-xl flex items-center justify-center overflow-hidden ${bgVariant}`}
@@ -387,7 +395,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
 
           {/* Combo Add-on Option */}
           <div className="mt-8 mb-4">
-            <h3 className="text-base sm:text-lg font-medium text-[#494949]">Add Combo (+15 EGP)</h3>
+            <h3 className="text-base sm:text-lg font-medium text-[#494949]">{isRtl ? "أضف كومبو (+15 جنيه)" : "Add Combo (+15 EGP)"}</h3>
           </div>
 
           <div className="w-full max-w-[210px]">
@@ -425,11 +433,10 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
           {isPlayingVideo && isValidVideoId ? (
             <div
-              className={`md:col-span-5 relative rounded-3xl overflow-hidden shadow-xs mx-auto md:mx-0 w-full bg-black border border-gray-100 flex items-center justify-center ${
-                product.recipe?.isShorts
+              className={`md:col-span-5 relative rounded-3xl overflow-hidden shadow-xs mx-auto md:mx-0 w-full bg-black border border-gray-100 flex items-center justify-center ${product.recipe?.isShorts
                   ? "aspect-[9/16] max-w-[280px]"
                   : "aspect-video max-w-md"
-              }`}
+                }`}
             >
               <iframe
                 src={`https://www.youtube.com/embed/${encodeURIComponent(rawVideoId)}?autoplay=1`}
@@ -464,10 +471,10 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
             {(product.recipe?.steps && product.recipe.steps.length > 0
               ? product.recipe.steps
               : [
-                  "Unbox fresh ingredients and prepare cooking utensils.",
-                  "Follow pre-measured sauce & protein prep instructions.",
-                  `Bake/cook according to specified prep time (${product.prepTime || 35} mins).`,
-                ]
+                "Unbox fresh ingredients and prepare cooking utensils.",
+                "Follow pre-measured sauce & protein prep instructions.",
+                `Bake/cook according to specified prep time (${product.prepTime || 35} mins).`,
+              ]
             ).map((stepText, idx) => (
               <div key={idx} className="flex items-center space-x-4">
                 <span className="w-10 h-10 rounded-full bg-[#FFEF43] text-black font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
@@ -484,7 +491,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
       {recommendations.length > 0 && (
         <section className="mb-10">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-6 tracking-tight">
-            For you
+            {isRtl ? "ممكن يعجبك" : "For you"}
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -497,7 +504,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
                   key={item.id}
                   className="bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200"
                 >
-                  <Link href={`/products/${item.slug}`} className="block">
+                  <Link href={`${prefix}/products/${item.slug}`} className="block">
                     <div
                       className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
                         }`}
@@ -523,7 +530,7 @@ export default function ProductDetailClient({ slug }: { slug: string }) {
 
                   <div className="px-1 flex-1 flex flex-col justify-between">
                     <div>
-                      <Link href={`/products/${item.slug}`}>
+                      <Link href={`${prefix}/products/${item.slug}`}>
                         <h3 className="text-xl font-bold text-gray-900 leading-tight mb-1 hover:text-[#ED1C24]">
                           {item.name}
                         </h3>

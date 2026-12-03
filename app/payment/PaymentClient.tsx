@@ -17,8 +17,48 @@ interface CartData {
   itemsCount?: number;
 }
 
-export default function PaymentClient() {
+interface PaymentClientProps {
+  locale?: import("@/lib/i18n.shared").Locale;
+  dict?: Record<string, string>;
+}
+
+export default function PaymentClient({ locale = "en", dict }: PaymentClientProps) {
   const router = useRouter();
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "";
+
+  const t = {
+    title: dict?.title ?? (isRtl ? "كمّل طلبك" : "Payment"),
+    chooseMethod: isRtl ? "اختار طريقة الدفع" : "Choose Method",
+    location: isRtl ? "العنوان" : "Location",
+    phone: isRtl ? "رقم التليفون" : "Phone",
+    street: isRtl ? "اسم الشارع" : "Street name",
+    cod: dict?.cod ?? (isRtl ? "الدفع عند الاستلام" : "Cash On Delivery"),
+    card: dict?.card ?? (isRtl ? "بطاقة بنكية" : "Card"),
+    wallet: dict?.wallet ?? (isRtl ? "محفظة سفرة" : "Sufra Wallet"),
+    eWallet: dict?.eWallet ?? (isRtl ? "محفظة" : "e wallets"),
+    summary: isRtl ? "ملخص الطلب" : "Order Summary",
+    boxPrice: isRtl ? "سعر البوكس" : "Box price",
+    shipping: dict?.shipping ?? (isRtl ? "التوصيل" : "Shipping"),
+    total: dict?.total ?? (isRtl ? "الإجمالي" : "Total"),
+    confirm: dict?.confirmOrder ?? (isRtl ? "تأكيد" : "Confirm"),
+    processing: dict?.loading ?? (isRtl ? "بنكمّل طلبك..." : "Processing..."),
+    cardNumber: isRtl ? "رقم البطاقة" : "Card Number",
+    cvc: isRtl ? "كود الأمان" : "CVC",
+    expiry: isRtl ? "تاريخ الانتهاء" : "Expiry",
+    codNote: isRtl ? "تم اختيار الدفع عند الاستلام." : "Cash on Delivery selected.",
+    codDesc: isRtl ? "ستدفع نقداً للسائق عند استلام بوكسك." : `You will pay ${0} EGP in cash to the delivery driver when your meal kit arrives.`,
+    walletNote: isRtl ? "تم اختيار محفظة سفرة." : "Sufra Wallet selected.",
+    walletDesc: isRtl ? "سيُخصم المبلغ من رصيد محفظتك." : "Payment will be deducted directly from your Sufra Wallet balance.",
+    uploadLabel: isRtl ? "ارفع السكرينشوت" : "Upload or drag and drop screenshot",
+    egp: dict?.egp ?? (isRtl ? "جنيه" : "EGP"),
+    addrErr: isRtl ? "من فضلك ادخل رقم التليفون واسم الشارع." : "Please enter your Phone number and Street name under Location.",
+    cardErr: isRtl ? "من فضلك ادخل بيانات البطاقة." : "Please enter your Card Number, CVC, and Expiry date.",
+    screenshotErr: isRtl ? "من فضلك ارفع سكرينشوت التحويل." : "Please upload a screenshot of your transfer proof.",
+    cardUnavail: isRtl ? "الدفع بالبطاقة غير متاح حالياً. من فضلك اختار طريقة أخرى." : "Card payment is temporarily unavailable. Please choose Cash on Delivery or E-Wallet.",
+    ewalletInstr: isRtl ? "اسكن الكود أو حوّل المبلغ للرقم 01556176733 وبعدين  ارفع سكرينشوت التحويل." : "Scan the QR code or transfer the amount to the number 01556176733, then upload a screenshot of the transfer.",
+  };
+
   const [selectedMethod, setSelectedMethod] = useState<"COD" | "CARD" | "WALLET" | "E_WALLET">("CARD");
 
   // Form states
@@ -101,7 +141,7 @@ export default function PaymentClient() {
     if (addressId) return addressId;
 
     if (!phone || !street) {
-      throw new Error("Please enter your Phone number and Street name under Location.");
+      throw new Error(t.addrErr);
     }
 
     // Save address via API
@@ -160,7 +200,7 @@ export default function PaymentClient() {
       } else if (selectedMethod === "CARD") {
         // Card Payment via Paymob Intention API
         if (!cardNumber || !cvc || !expiry) {
-          throw new Error("Please enter your Card Number, CVC, and Expiry date.");
+          throw new Error(t.cardErr);
         }
 
         // 1. Create pending order
@@ -189,7 +229,7 @@ export default function PaymentClient() {
 
         if (!paymobJson.success) {
           // Graceful fallback display
-          setErrorMsg(paymobJson.message || "Card payment is temporarily unavailable. Please choose Cash on Delivery or E-Wallet.");
+          setErrorMsg(paymobJson.message || t.cardUnavail);
           return;
         }
 
@@ -201,7 +241,7 @@ export default function PaymentClient() {
       } else if (selectedMethod === "E_WALLET") {
         // Manual E-Wallet Proof Upload
         if (!screenshot) {
-          throw new Error("Please upload a screenshot of your transfer proof.");
+          throw new Error(t.screenshotErr);
         }
 
         const formData = new FormData();
@@ -254,7 +294,7 @@ export default function PaymentClient() {
     <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Page Title */}
       <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-8">
-        Payment
+        {t.title}
       </h1>
 
       {/* Global Alert Messages */}
@@ -277,7 +317,7 @@ export default function PaymentClient() {
           {/* Choose Method Section */}
           <div>
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-4">
-              Choose Method
+              {t.chooseMethod}
             </h2>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -285,11 +325,10 @@ export default function PaymentClient() {
               <button
                 type="button"
                 onClick={() => setSelectedMethod("COD")}
-                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
-                  selectedMethod === "COD"
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${selectedMethod === "COD"
                     ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
-                }`}
+                  }`}
               >
                 <Image src={cashIcon} alt="Cash On Delivery" width={28} height={28} className="mb-2" />
                 <span className="text-xs">Cash On Delivery</span>
@@ -299,11 +338,10 @@ export default function PaymentClient() {
               <button
                 type="button"
                 onClick={() => setSelectedMethod("CARD")}
-                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
-                  selectedMethod === "CARD"
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${selectedMethod === "CARD"
                     ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
-                }`}
+                  }`}
               >
                 <Image src={cardIcon} alt="Card" width={28} height={28} className="mb-2" />
                 <span className="text-xs">Card</span>
@@ -313,11 +351,10 @@ export default function PaymentClient() {
               <button
                 type="button"
                 onClick={() => setSelectedMethod("WALLET")}
-                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
-                  selectedMethod === "WALLET"
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${selectedMethod === "WALLET"
                     ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
-                }`}
+                  }`}
               >
                 <Image src={walletIcon} alt="Wallet" width={28} height={28} className="mb-2" />
                 <span className="text-xs">Sufra Wallet</span>
@@ -327,11 +364,10 @@ export default function PaymentClient() {
               <button
                 type="button"
                 onClick={() => setSelectedMethod("E_WALLET")}
-                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${
-                  selectedMethod === "E_WALLET"
+                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${selectedMethod === "E_WALLET"
                     ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
-                }`}
+                  }`}
               >
                 <Image src={walletIcon} alt="e wallets" width={28} height={28} className="mb-2" />
                 <span className="text-xs">e wallets</span>
@@ -342,26 +378,28 @@ export default function PaymentClient() {
           {/* Location Section */}
           <div className="space-y-4 pt-2">
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 mb-4">
-              Location
+              {t.location}
             </h2>
 
             <div className="space-y-3">
               <div>
                 <input
                   type="tel"
-                  placeholder="Phone"
+                  placeholder={t.phone}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                  dir="ltr"
+                  className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs input-ltr"
                 />
               </div>
 
               <div>
                 <input
                   type="text"
-                  placeholder="Street name"
+                  placeholder={t.street}
                   value={street}
                   onChange={(e) => setStreet(e.target.value)}
+                  dir="auto"
                   className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
                 />
               </div>
@@ -394,7 +432,7 @@ export default function PaymentClient() {
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  Card Number
+                  {t.cardNumber}
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -402,7 +440,8 @@ export default function PaymentClient() {
                     placeholder="1234 1234 1234 1234"
                     value={cardNumber}
                     onChange={(e) => setCardNumber(e.target.value)}
-                    className="w-full bg-white border border-gray-200 rounded-2xl pl-5 pr-24 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                    dir="ltr"
+                    className="w-full bg-white border border-gray-200 rounded-2xl pl-5 pr-24 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs input-ltr"
                   />
                   <div className="absolute right-4 pointer-events-none flex items-center">
                     <Image src={banksLogo} alt="Accepted Cards" width={64} height={20} className="object-contain" />
@@ -412,30 +451,27 @@ export default function PaymentClient() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                    CVC
-                  </label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">{t.cvc}</label>
                   <input
                     type="text"
                     placeholder="CVC"
                     maxLength={4}
                     value={cvc}
                     onChange={(e) => setCvc(e.target.value)}
-                    className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                    dir="ltr"
+                    className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs input-ltr"
                   />
                 </div>
-
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                    Expiry
-                  </label>
+                  <label className="block text-xs font-bold text-gray-700 mb-1.5">{t.expiry}</label>
                   <input
                     type="text"
                     placeholder="MM/YY"
                     maxLength={5}
                     value={expiry}
                     onChange={(e) => setExpiry(e.target.value)}
-                    className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs"
+                    dir="ltr"
+                    className="w-full bg-white border border-gray-200 rounded-2xl px-5 py-3.5 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#ED1C24] transition-colors shadow-2xs input-ltr"
                   />
                 </div>
               </div>
@@ -451,7 +487,7 @@ export default function PaymentClient() {
                     <rect x="0" y="0" width="30" height="30" rx="4" />
                     <rect x="5" y="5" width="20" height="20" fill="white" />
                     <rect x="10" y="10" width="10" height="10" />
-                    
+
                     <rect x="70" y="0" width="30" height="30" rx="4" />
                     <rect x="75" y="5" width="20" height="20" fill="white" />
                     <rect x="80" y="10" width="10" height="10" />
@@ -470,9 +506,7 @@ export default function PaymentClient() {
                 </div>
 
                 <div className="space-y-3 text-xs sm:text-sm text-gray-700 leading-snug">
-                  <p>
-                    Scan the QR code or transfer the amount to the number <span className="font-bold text-gray-900">01556176733</span>, then upload a screenshot of the transfer.
-                  </p>
+                  <p>{t.ewalletInstr}</p>
                   <div className="border-2 border-dashed border-[#ED1C24]/60 rounded-2xl px-4 py-2.5 text-center font-bold text-base text-gray-900 bg-red-50/30">
                     01556176733
                   </div>
@@ -503,7 +537,7 @@ export default function PaymentClient() {
                     </span>
                   ) : (
                     <span className="text-xs font-medium text-gray-500">
-                      Upload or drag and drop screenshot
+                      {t.uploadLabel}
                     </span>
                   )}
                 </label>
@@ -513,15 +547,15 @@ export default function PaymentClient() {
 
           {selectedMethod === "COD" && (
             <div className="py-2 text-xs sm:text-sm text-gray-600 bg-gray-50 p-4 rounded-2xl border border-gray-100">
-              <p className="font-bold text-gray-800 mb-1">Cash on Delivery selected.</p>
-              <p>You will pay {cart.total} EGP in cash to the delivery driver when your meal kit arrives.</p>
+              <p className="font-bold text-gray-800 mb-1">{t.codNote}</p>
+              <p>{isRtl ? `ستدفع ${cart.total} ${t.egp} نقداً للسائق عند استلام بوكسك.` : `You will pay ${cart.total} ${t.egp} in cash to the delivery driver when your meal kit arrives.`}</p>
             </div>
           )}
 
           {selectedMethod === "WALLET" && (
             <div className="py-2 text-xs sm:text-sm text-gray-600 bg-gray-50 p-4 rounded-2xl border border-gray-100">
-              <p className="font-bold text-gray-800 mb-1">Sufra Wallet selected.</p>
-              <p>Payment will be deducted directly from your Sufra Wallet balance.</p>
+              <p className="font-bold text-gray-800 mb-1">{t.walletNote}</p>
+              <p>{t.walletDesc}</p>
             </div>
           )}
 
@@ -532,7 +566,7 @@ export default function PaymentClient() {
             disabled={loading}
             className="w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white font-extrabold py-4 px-6 rounded-full shadow-md transition-all text-base cursor-pointer disabled:opacity-50 text-center"
           >
-            {loading ? "Processing..." : "Confirm"}
+            {loading ? t.processing : t.confirm}
           </button>
         </div>
       </div>

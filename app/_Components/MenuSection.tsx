@@ -4,12 +4,15 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import defaultMealImg from "@/public/Meal.svg";
+import type { Locale } from "@/lib/i18n.shared";
 
 interface Product {
   id: string;
   name: string;
+  nameAr?: string;
   slug: string;
   shortDescription?: string;
+  shortDescriptionAr?: string;
   description?: string;
   basePrice: number;
   discountedPrice: number;
@@ -17,9 +20,25 @@ interface Product {
   imageUrl?: string;
 }
 
-export default function MenuSection() {
+interface MenuSectionProps {
+  locale?: Locale;
+  dict?: Record<string, string>;
+}
+
+export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "/en";
+
+  const t = {
+    title:    dict?.pageTitle   ?? (isRtl ? "المنيو"                       : "Our Menu"),
+    viewAll:  dict?.viewMenu    ?? (isRtl ? "كل المنيو"                    : "View All"),
+    loading:  dict?.loading     ?? (isRtl ? "بنحمّل المنيو..."              : "Loading menu..."),
+    empty:    isRtl ? "مفيش منتجات متاحة دلوقتي." : "No products available at the moment.",
+    addLabel: dict?.addToCart   ?? (isRtl ? "ضيف للسلة"                    : "Add to cart"),
+    egp:      dict?.egp         ?? (isRtl ? "جنيه"                         : "EGP"),
+  };
 
   useEffect(() => {
     async function fetchFeaturedProducts() {
@@ -30,7 +49,6 @@ export default function MenuSection() {
         if (json.success && Array.isArray(json.data) && json.data.length > 0) {
           setProducts(json.data.slice(0, 4));
         } else {
-          // Fallback to general products if featured list is empty
           const fallbackRes = await fetch("/api/v1/products");
           const fallbackJson = await fallbackRes.json();
           if (fallbackJson.success && Array.isArray(fallbackJson.data)) {
@@ -49,88 +67,82 @@ export default function MenuSection() {
   const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
     e.stopPropagation();
-
-    // Optimistic cart count update
     window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: 1 } }));
-
     try {
       const res = await fetch("/api/v1/cart/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId: product.id,
-          quantity: 1,
-          customizationData: [],
-        }),
+        body: JSON.stringify({ productId: product.id, quantity: 1, customizationData: [] }),
       });
-
       const json = await res.json();
       if (!json.success) {
-        // Rollback optimistic update if failed
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
       }
-    } catch (err) {
+    } catch {
       window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
     }
   };
 
-  return (
-    <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-10 font-sans relative">
+  // Resolve display name and description per locale
+  const displayName = (p: Product) =>
+    isRtl && p.nameAr ? p.nameAr : p.name;
+  const displayDesc = (p: Product) =>
+    isRtl && p.shortDescriptionAr
+      ? p.shortDescriptionAr
+      : p.shortDescription || p.description || (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.");
 
-      {/* Header Row */}
+  return (
+    <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-10 relative">
       <div className="flex items-center justify-between mb-8">
         <h2 className="text-2xl sm:text-3xl font-extrabold text-[#333333] tracking-tight">
-          Our Menu
+          {t.title}
         </h2>
         <Link
-          href="/menu"
+          href={`${prefix}/menu`}
           className="bg-[#EC1C24] hover:bg-[#d0161d] text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-lg transition-colors duration-200"
         >
-          View All
+          {t.viewAll}
         </Link>
       </div>
 
-      {/* Menu Grid */}
       {loading ? (
         <div className="py-12 text-center">
-          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#EC1C24] border-t-transparent mb-2"></div>
-          <p className="text-gray-500 text-xs font-medium">Loading menu...</p>
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-[#EC1C24] border-t-transparent mb-2" />
+          <p className="text-gray-500 text-xs font-medium">{t.loading}</p>
         </div>
       ) : products.length === 0 ? (
         <div className="py-12 text-center bg-gray-50 rounded-2xl border border-gray-100">
-          <p className="text-[#494949] font-semibold text-sm">No products available at the moment.</p>
+          <p className="text-[#494949] font-semibold text-sm">{t.empty}</p>
         </div>
       ) : (
-        <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-4 md:pb-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-6 scrollbar-none">
+        <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-4 md:pb-0 md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-6 scrollbar-none carousel-scroll">
           {products.map((item, index) => {
             const bgVariant = index % 2 === 0 ? "yellow" : "red";
-            const badgeBg = index % 2 === 0 ? "red" : "yellow";
+            const badgeBg   = index % 2 === 0 ? "red"    : "yellow";
 
             return (
               <div
                 key={item.id}
                 className="shrink-0 w-[260px] md:w-auto snap-start bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
               >
-                {/* Food Image Wrapper */}
-                <Link href={`/products/${item.slug}`} className="block">
+                <Link href={`${prefix}/products/${item.slug}`} className="block">
                   <div
-                    className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-4 transition-transform duration-300 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
-                      }`}
+                    className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-4 transition-transform duration-300 ${
+                      bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
+                    }`}
                   >
-                    {/* Discount Badge */}
+                    {/* Badge — always start-aligned (no dir flip) */}
                     <div
-                      className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-semibold z-10 ${badgeBg === "yellow"
-                        ? "bg-[#FFEF43] text-black"
-                        : "bg-[#ED1C24] text-white"
-                        }`}
+                      className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-semibold z-10 ${
+                        badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
+                      }`}
                     >
                       {item.discountBadge || "20%"}
                     </div>
-
                     <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
                       <Image
                         src={item.imageUrl || defaultMealImg}
-                        alt={item.name}
+                        alt={displayName(item)}
                         width={140}
                         height={110}
                         className="object-contain max-h-full"
@@ -139,43 +151,35 @@ export default function MenuSection() {
                   </div>
                 </Link>
 
-                {/* Card Content */}
                 <div className="px-1 flex-1 flex flex-col justify-between">
                   <div>
-                    <Link href={`/products/${item.slug}`}>
-                      <h3 className="text-2xl font-bold text-gray-900 leading-tight mb-1 group-hover:text-[#ED1C24] transition-colors">
-                        {item.name}
+                    <Link href={`${prefix}/products/${item.slug}`}>
+                      <h3 dir="auto" className="text-2xl font-bold text-gray-900 leading-tight mb-1 group-hover:text-[#ED1C24] transition-colors">
+                        {displayName(item)}
                       </h3>
                     </Link>
-                    <p className="text-xs text-gray-500 font-medium mb-4 line-clamp-2">
-                      {item.shortDescription || item.description || "Authentic Egyptian meal kit."}
+                    <p dir="auto" className="text-xs text-gray-500 font-medium mb-4 line-clamp-2">
+                      {displayDesc(item)}
                     </p>
                   </div>
 
-                  {/* Price & Add to Cart Row */}
                   <div className="flex items-center justify-between pt-2">
-                    <div className="flex items-center space-x-1.5">
-                      <span className="text-sm font-medium text-black text-xl sm:text-2xl lg:text-[24px]  ">
-                        {item.discountedPrice} EGP
+                    {/* Price — always LTR for numerals */}
+                    <div className="flex items-center gap-1.5" dir="ltr">
+                      <span className="text-sm font-medium text-black text-xl sm:text-2xl lg:text-[24px]">
+                        {item.discountedPrice} {t.egp}
                       </span>
                       <span className="text-xs font-bold text-[#EC1C24] line-through">
                         {item.basePrice}
                       </span>
                     </div>
 
-                    {/* Add Button */}
                     <button
                       onClick={(e) => handleAddToCart(e, item)}
-                      aria-label={`Add ${item.name} to cart`}
+                      aria-label={`${t.addLabel} ${displayName(item)}`}
                       className="w-7 h-7 rounded-lg bg-[#ED1C24] text-white flex items-center justify-center hover:bg-[#d0161d] active:scale-95 transition-all shadow-xs cursor-pointer"
                     >
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="h-4 w-4 stroke-3"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 stroke-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                       </svg>
                     </button>
