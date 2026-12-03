@@ -4,8 +4,6 @@ import { getDictionary, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import SignUpClient from "../../signup/SignUpClient";
 
-export const dynamic = "force-dynamic";
-
 export async function generateMetadata({
   params,
 }: {

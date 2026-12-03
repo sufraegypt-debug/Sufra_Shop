@@ -5,8 +5,6 @@ import { constructMetadata } from "@/lib/seo/metadata";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
 export async function generateMetadata({
   params,
 }: {

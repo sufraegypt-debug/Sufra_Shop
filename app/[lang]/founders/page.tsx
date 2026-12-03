@@ -5,8 +5,6 @@ import { getDictionary, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import FounderDetailView from "../../_Components/FounderDetailView";
 
-export const dynamic = "force-dynamic";
-
 export async function generateMetadata({
   params,
 }: {

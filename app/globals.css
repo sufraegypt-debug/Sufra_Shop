@@ -26,9 +26,13 @@
 }
 
 /* Page-wide scrollbar track hiding while keeping scroll functionality intact */
-html,
+html {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE / Edge */
+}
+
 body {
-  overflow-x: hidden;
+  overflow-x: clip;
   scrollbar-width: none; /* Firefox */
   -ms-overflow-style: none; /* IE / Edge */
 }

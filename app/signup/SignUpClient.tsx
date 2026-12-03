@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect, useRef, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,6 +10,10 @@ type Locale = "en" | "ar";
 interface SignUpClientProps {
   locale?: Locale;
   dict?: Record<string, string>;
+}
+
+interface GoogleCredentialResponse {
+  credential?: string;
 }
 
 function getSafeNextPath(nextParam: string | null): string | null {
@@ -26,6 +30,40 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
   const nextParam = getSafeNextPath(searchParams.get("next"));
+
+  const t = {
+    title: dict?.title ?? (isRtl ? "اعمل حسابك" : "Create Your Account"),
+    subtitle: dict?.subtitle ?? (isRtl ? "انضم لسفرة وابدأ الطبخ" : "Join Sufra to order fresh Egyptian meal kits"),
+    verifyTitle: dict?.verifyTitle ?? (isRtl ? "تأكيد الإيميل" : "Verify Email"),
+    verifySubtitle: dict?.verifySubtitle ?? (isRtl ? "ادخل الكود المكون من 6 أرقام اللي اتبعت لـ" : "Enter the 6-digit code sent to"),
+    fullNamePlaceholder: dict?.fullNamePlaceholder ?? (isRtl ? "الاسم بالكامل *" : "Full Name *"),
+    emailPlaceholder: dict?.emailPlaceholder ?? (isRtl ? "الإيميل *" : "Email Address *"),
+    phonePlaceholder: dict?.phonePlaceholder ?? (isRtl ? "رقم التليفون (اختياري)" : "Phone Number (Optional)"),
+    passwordPlaceholder: dict?.passwordPlaceholder ?? (isRtl ? "كلمة السر (6 حروف على الأقل) *" : "Password (min. 6 characters) *"),
+    confirmPasswordPlaceholder: dict?.confirmPasswordPlaceholder ?? (isRtl ? "تأكيد كلمة السر *" : "Confirm Password *"),
+    createAccount: dict?.createAccount ?? (isRtl ? "اعمل حساب" : "Sign Up"),
+    loading: dict?.loading ?? (isRtl ? "بنعمل الحساب..." : "Creating Account..."),
+    google: dict?.google ?? (isRtl ? "اعمل حساب بجوجل" : "Sign up with Google"),
+    haveAccount: dict?.haveAccount ?? (isRtl ? "عندك حساب بالفعل؟" : "Already have an account?"),
+    signIn: dict?.signIn ?? (isRtl ? "سجّل دخولك" : "Log in"),
+    verifyCode: dict?.verifyCode ?? (isRtl ? "كود التأكيد (6 أرقام)" : "6-Digit Verification Code"),
+    verifying: dict?.verifying ?? (isRtl ? "بنتأكد من الكود..." : "Verifying Code..."),
+    verifyActivate: dict?.verifyActivate ?? (isRtl ? "تأكيد وتفعيل الحساب" : "Verify & Activate Account"),
+    backToSignUp: dict?.backToSignUp ?? (isRtl ? "رجوع لإنشاء الحساب" : "Back to Sign Up"),
+    resend: dict?.resend ?? (isRtl ? "ابعت كود تاني" : "Resend Code"),
+    resendIn: dict?.resendIn ?? (isRtl ? "ابعت تاني بعد" : "Resend code in"),
+    success: dict?.success ?? (isRtl ? "اتعمل الحساب بنجاح! بعتنالك كود تأكيد من 6 أرقام على" : "Account created successfully! We sent a 6-digit verification code to"),
+    verifiedSuccess: dict?.verifiedSuccess ?? (isRtl ? "اتأكد إيميلك بنجاح! أهلاً بيك في سفرة." : "Email verified successfully! Welcome to Sufra."),
+    verificationSent: dict?.verificationSent ?? (isRtl ? "بعتنالك كود تأكيد جديد على إيميلك." : "A new 6-digit verification code has been sent to your email."),
+    missingFields: dict?.missingFields ?? (isRtl ? "من فضلك املأ كل الخانات المطلوبة." : "Please fill in all required fields."),
+    passwordMismatch: dict?.passwordMismatch ?? (isRtl ? "كلمتا السر مش متطابقتين. راجعهم وحاول تاني." : "Passwords do not match. Please check and try again."),
+    passwordTooShort: dict?.passwordTooShort ?? (isRtl ? "كلمة السر لازم تكون 6 حروف على الأقل." : "Password must be at least 6 characters long."),
+    emailExists: dict?.emailExists ?? (isRtl ? "الإيميل ده مسجّل بالفعل. سجّل دخولك بداله." : "An account with this email address already exists. Please log in instead."),
+    createFailed: dict?.createFailed ?? (isRtl ? "مقدرناش نعمل الحساب." : "Failed to create account."),
+    codeLengthErr: dict?.codeLengthErr ?? (isRtl ? "من فضلك ادخل الكود كامل (6 أرقام)." : "Please enter the complete 6-digit code."),
+    codeInvalidErr: dict?.codeInvalidErr ?? (isRtl ? "كود التأكيد غلط أو انتهت صلاحيته." : "Invalid or expired verification code."),
+    networkError: dict?.networkError ?? (isRtl ? "خطأ في الشبكة. حاول تاني." : "Network error. Please try again."),
+  };
 
   // Wizard Step: "FORM" -> "VERIFY_CODE"
   const [step, setStep] = useState<"FORM" | "VERIFY_CODE">("FORM");
@@ -45,54 +83,120 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  // Load Google Identity Services SDK dynamically
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    document.body.appendChild(script);
-
-    return () => {
-      if (document.body.contains(script)) {
-        document.body.removeChild(script);
-      }
-    };
-  }, []);
+  const [gsiReady, setGsiReady] = useState(false);
+  const googleBtnRef = useRef<HTMLDivElement>(null);
 
   // Cooldown countdown timer effect
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, [cooldownSeconds]);
 
   // Auth Success Helper
-  const handleAuthSuccess = (token: string, user: any, isGoogle: boolean = false) => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("sufra_token", token);
-      window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
-      window.dispatchEvent(new CustomEvent("sufra_cart_change"));
+  const handleAuthSuccess = useCallback(
+    (token: string, user: { fullName?: string; email?: string; role?: string }, isGoogle: boolean = false) => {
+      if (typeof window !== "undefined") {
+        localStorage.setItem("sufra_token", token);
+        window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
+        window.dispatchEvent(new CustomEvent("sufra_cart_change"));
+      }
+
+      const postAuthTarget = nextParam && !nextParam.startsWith("/admin") ? nextParam : prefix;
+
+      if (isGoogle) {
+        setSuccessMessage(`${isRtl ? "منور سفرة" : "Welcome to Sufra,"} ${user.fullName || user.email}!`);
+        window.setTimeout(() => {
+          router.push(postAuthTarget);
+          router.refresh();
+        }, 400);
+      } else {
+        setStep("VERIFY_CODE");
+        setSuccessMessage(`${t.success} ${user.email}.`);
+      }
+    },
+    [isRtl, nextParam, prefix, router, t.success]
+  );
+
+  const sendGoogleTokenToBackend = useCallback(
+    async (idToken: string) => {
+      setLoading(true);
+      setErrorMessage(null);
+      try {
+        const res = await fetch("/api/v1/auth/google", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          setErrorMessage(data.message || t.createFailed);
+        } else {
+          handleAuthSuccess(data.token, data.data, true);
+        }
+      } catch {
+        setErrorMessage(t.networkError);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [handleAuthSuccess, t.createFailed, t.networkError]
+  );
+
+  // Load Google Identity Services SDK and render visible GSI button
+  useEffect(() => {
+    const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (!googleClientId || step !== "FORM") return;
+
+    const initGoogleButton = () => {
+      if (!window.google?.accounts?.id || !googleBtnRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response: GoogleCredentialResponse) => {
+          if (response.credential) {
+            await sendGoogleTokenToBackend(response.credential);
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = "";
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: "outline",
+        size: "large",
+        shape: "pill",
+        width: Math.min(googleBtnRef.current.offsetWidth || 340, 400),
+        locale,
+      });
+      setGsiReady(true);
+    };
+
+    if (window.google?.accounts?.id) {
+      initGoogleButton();
+      return;
     }
 
-    const postAuthTarget = nextParam && !nextParam.startsWith("/admin") ? nextParam : prefix;
-
-    if (isGoogle) {
-      setSuccessMessage(`${isRtl ? "منور سفرة" : "Welcome to Sufra,"} ${user.fullName || user.email}!`);
-      setTimeout(() => {
-        router.push(postAuthTarget);
-      }, 400);
-    } else {
-      // Transition to Email Verification Code Screen
-      setStep("VERIFY_CODE");
-      setSuccessMessage(
-        `Account created successfully! We sent a 6-digit verification code to ${user.email}.`
-      );
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]'
+    );
+    if (existingScript) {
+      existingScript.addEventListener("load", initGoogleButton);
+      return () => existingScript.removeEventListener("load", initGoogleButton);
     }
-  };
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.addEventListener("load", initGoogleButton);
+    document.body.appendChild(script);
+
+    return () => {
+      script.removeEventListener("load", initGoogleButton);
+    };
+  }, [locale, sendGoogleTokenToBackend, step]);
 
   // 1. Submit Registration Form
   const handleRegister = async (e: React.FormEvent) => {
@@ -101,17 +205,17 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
     setSuccessMessage(null);
 
     if (!fullName || !email || !password || !confirmPassword) {
-      setErrorMessage("Please fill in all required fields.");
+      setErrorMessage(t.missingFields);
       return;
     }
 
     if (password !== confirmPassword) {
-      setErrorMessage("Passwords do not match. Please check and try again.");
+      setErrorMessage(t.passwordMismatch);
       return;
     }
 
     if (password.length < 6) {
-      setErrorMessage("Password must be at least 6 characters long.");
+      setErrorMessage(t.passwordTooShort);
       return;
     }
 
@@ -133,16 +237,15 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
 
       if (!res.ok || !data.success) {
         if (data.error === "EMAIL_EXISTS") {
-          setErrorMessage(
-            "An account with this email address already exists. Please log in instead."
-          );
+          setErrorMessage(t.emailExists);
         } else {
-          setErrorMessage(data.message || "Failed to create account.");
+          setErrorMessage(data.message || t.createFailed);
         }
       } else {
-        handleAuthSuccess(data.token, data.user, false);
+        handleAuthSuccess(data.token, data.data, false);
       }
-
+    } catch {
+      setErrorMessage(t.networkError);
     } finally {
       setLoading(false);
     }
@@ -155,7 +258,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
     setSuccessMessage(null);
 
     if (!code || code.trim().length !== 6) {
-      setErrorMessage("Please enter the complete 6-digit code.");
+      setErrorMessage(t.codeLengthErr);
       return;
     }
 
@@ -174,16 +277,17 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        setErrorMessage(data.message || "Invalid or expired verification code.");
+        setErrorMessage(data.message || t.codeInvalidErr);
       } else {
-        setSuccessMessage("Email verified successfully! Welcome to Sufra.");
+        setSuccessMessage(t.verifiedSuccess);
         const postAuthTarget = nextParam && !nextParam.startsWith("/admin") ? nextParam : prefix;
-        setTimeout(() => {
+        window.setTimeout(() => {
           router.push(postAuthTarget);
+          router.refresh();
         }, 1000);
       }
-    } catch (err: any) {
-      setErrorMessage("Network error verifying code.");
+    } catch {
+      setErrorMessage(t.networkError);
     } finally {
       setLoading(false);
     }
@@ -210,88 +314,25 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
         if (data.error === "COOLDOWN_ACTIVE") {
           const secs = data.remainingSeconds || 60;
           setCooldownSeconds(secs);
-          setErrorMessage(`Please wait ${secs} seconds before requesting a new code.`);
+          setErrorMessage(data.message || `${t.resendIn} ${secs}s`);
         } else {
-          setErrorMessage(data.message || "Failed to resend verification code.");
+          setErrorMessage(data.message || t.networkError);
         }
       } else {
         setCooldownSeconds(60);
-        setSuccessMessage("A new 6-digit verification code has been sent to your email.");
+        setSuccessMessage(t.verificationSent);
       }
-    } catch (err) {
-      setErrorMessage("Error requesting verification code.");
+    } catch {
+      setErrorMessage(t.networkError);
     } finally {
       setLoading(false);
     }
   };
 
-  // 4. Google Sign-Up Handler
-  const handleGoogleSignUp = () => {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
-    const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-
-    if (!googleClientId) {
-      setErrorMessage("Google Sign-In is not configured in this environment.");
-      return;
-    }
-
-    if (typeof window !== "undefined" && (window as any).google?.accounts?.id) {
-      (window as any).google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response: any) => {
-          if (response.credential) {
-            await sendGoogleTokenToBackend(response.credential);
-          }
-        },
-      });
-
-      const container = document.getElementById("google-hidden-signup-btn");
-      if (container) {
-        (window as any).google.accounts.id.renderButton(container, {
-          theme: "outline",
-          size: "large",
-        });
-        const btn = container.querySelector("div[role=button]") as HTMLElement | null;
-        if (btn) {
-          btn.click();
-          return;
-        }
-      }
-
-      (window as any).google.accounts.id.prompt();
-    } else {
-      setErrorMessage("Google Identity Services script is loading. Please try again.");
-    }
-  };
-
-  const sendGoogleTokenToBackend = async (idToken: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/v1/auth/google", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idToken }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setErrorMessage(data.message || "Google registration failed.");
-      } else {
-        // Google auth pre-verifies email -> bypass verification code step
-        handleAuthSuccess(data.token, data.data, true);
-      }
-    } catch (err: any) {
-      setErrorMessage("Failed to authenticate with Google. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const googleConfigured = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
 
   return (
-    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 my-6 md:my-10 font-sans flex items-center justify-center">
+    <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 my-6 md:my-10 flex items-center justify-center">
       {/* Outer Red Card Container (Identical to Login) */}
       <div className="w-full bg-[#EC1C24] rounded-[28px] p-6 sm:p-10 md:p-12 flex flex-col md:flex-row items-center justify-between min-h-[460px] md:min-h-[500px] shadow-sm relative overflow-hidden">
         {/* Left Side: Chef Illustration */}
@@ -299,7 +340,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
           <div className="relative w-72 sm:w-96 md:w-[420px] h-64 sm:h-80 md:h-[380px]">
             <Image
               src="/login/Person.svg"
-              alt="Chef Illustration"
+              alt={isRtl ? "رسم توضيحي لشيف سفرة" : "Chef Illustration"}
               fill
               priority
               className="object-contain object-center scale-105 md:scale-110"
@@ -310,12 +351,10 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
         {/* Right Side: Sign Up White Box */}
         <div className="w-full md:w-[420px] bg-white rounded-2xl p-6 sm:p-8 shadow-md flex flex-col justify-center z-10">
           <h2 className="text-xl sm:text-2xl font-extrabold text-[#111111] mb-1">
-            {step === "FORM" ? "Create Your Account" : "Verify Email"}
+            {step === "FORM" ? t.title : t.verifyTitle}
           </h2>
           <p className="text-xs text-gray-500 mb-4">
-            {step === "FORM"
-              ? "Join Sufra to order fresh Egyptian meal kits"
-              : `Enter the 6-digit code sent to ${email}`}
+            {step === "FORM" ? t.subtitle : `${t.verifySubtitle} ${email}`}
           </p>
 
           {/* Alert Messages */}
@@ -334,102 +373,95 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
           {step === "FORM" && (
             <>
               <form onSubmit={handleRegister} className="w-full space-y-3">
-                {/* Full Name Input */}
                 <div>
                   <input
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Full Name *"
+                    placeholder={t.fullNamePlaceholder}
                     disabled={loading}
                     className="w-full px-4 py-2.5 rounded-full border border-gray-200 focus:outline-none focus:border-[#EC1C24] text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 transition-colors"
                     required
                   />
                 </div>
 
-                {/* Email Input */}
                 <div>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Email Address *"
+                    placeholder={t.emailPlaceholder}
                     disabled={loading}
                     className="w-full px-4 py-2.5 rounded-full border border-gray-200 focus:outline-none focus:border-[#EC1C24] text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 transition-colors"
                     required
                   />
                 </div>
 
-                {/* Phone Input (Optional) */}
                 <div>
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Phone Number (Optional)"
+                    placeholder={t.phonePlaceholder}
                     disabled={loading}
                     className="w-full px-4 py-2.5 rounded-full border border-gray-200 focus:outline-none focus:border-[#EC1C24] text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 transition-colors"
                   />
                 </div>
 
-                {/* Password Input */}
                 <div>
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password (min. 6 characters) *"
+                    placeholder={t.passwordPlaceholder}
                     disabled={loading}
                     className="w-full px-4 py-2.5 rounded-full border border-gray-200 focus:outline-none focus:border-[#EC1C24] text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 transition-colors"
                     required
                   />
                 </div>
 
-                {/* Confirm Password Input */}
                 <div>
                   <input
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm Password *"
+                    placeholder={t.confirmPasswordPlaceholder}
                     disabled={loading}
                     className="w-full px-4 py-2.5 rounded-full border border-gray-200 focus:outline-none focus:border-[#EC1C24] text-xs sm:text-sm font-medium text-gray-800 placeholder-gray-400 transition-colors"
                     required
                   />
                 </div>
 
-                {/* Submit Sign Up Button */}
                 <button
                   type="submit"
                   disabled={loading}
                   className="w-full bg-[#FFEF43] hover:bg-[#f3df32] active:scale-[0.99] text-black font-bold text-sm py-3 rounded-full transition-all duration-200 shadow-xs cursor-pointer text-center mt-2"
                 >
-                  {loading ? "Creating Account..." : "Sign Up"}
+                  {loading ? t.loading : t.createAccount}
                 </button>
               </form>
 
               {/* Social / Google Sign-Up */}
-              <div className="pt-3 border-t border-gray-100 mt-4 space-y-2">
-                <button
-                  type="button"
-                  onClick={handleGoogleSignUp}
-                  disabled={loading}
-                  className="w-full bg-white border border-gray-200 hover:bg-gray-50 active:scale-[0.99] text-gray-700 font-semibold text-xs sm:text-sm py-2.5 px-4 rounded-full flex items-center justify-center space-x-2.5 transition-all cursor-pointer shadow-2xs"
-                >
-                  <Image src="/login/google.svg" alt="Google" width={18} height={18} />
-                  <span>Sign up with Google</span>
-                </button>
-                <div id="google-hidden-signup-btn" className="hidden"></div>
-              </div>
+              {googleConfigured && (
+                <div className="pt-3 border-t border-gray-100 mt-4 flex flex-col items-center">
+                  <div ref={googleBtnRef} className="w-full flex justify-center min-h-[42px]" />
+                  {!gsiReady && (
+                    <div className="w-full bg-white border border-gray-200 text-gray-500 font-semibold text-xs sm:text-sm py-2.5 px-4 rounded-full flex items-center justify-center gap-2.5">
+                      <Image src="/login/google.svg" alt="Google" width={18} height={18} />
+                      <span>{t.google}</span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Toggle to Login */}
               <div className="text-center pt-3">
-                <span className="text-xs text-gray-500">{isRtl ? "عندك حساب فعلا?" : "Already have an account?"} </span>
+                <span className="text-xs text-gray-500">{t.haveAccount} </span>
                 <Link
                   href={`${prefix}/login${nextParam ? `?next=${encodeURIComponent(nextParam)}` : ""}`}
                   className="text-xs font-bold text-[#EC1C24] hover:underline"
                 >
-                  {isRtl ? "سجّل دخول" : "Log in"}
+                  {t.signIn}
                 </Link>
               </div>
             </>
@@ -440,7 +472,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
             <form onSubmit={handleConfirmCode} className="w-full space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-700 uppercase mb-1.5 text-center">
-                  6-Digit Verification Code
+                  {t.verifyCode}
                 </label>
                 <input
                   type="text"
@@ -460,16 +492,16 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
                 disabled={loading || code.trim().length !== 6}
                 className="w-full bg-[#EC1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white font-bold text-sm py-3 rounded-full transition-all duration-200 shadow-xs cursor-pointer text-center disabled:opacity-50"
               >
-                {loading ? "Verifying Code..." : "Verify & Activate Account"}
+                {loading ? t.verifying : t.verifyActivate}
               </button>
 
               <div className="flex items-center justify-between pt-2 text-xs">
                 <button
                   type="button"
                   onClick={() => setStep("FORM")}
-                  className="text-gray-500 hover:text-gray-800 hover:underline"
+                  className="text-gray-500 hover:text-gray-800 hover:underline cursor-pointer"
                 >
-                  ← Back to Sign Up
+                  {t.backToSignUp}
                 </button>
 
                 <button
@@ -478,7 +510,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
                   disabled={loading || cooldownSeconds > 0}
                   className="text-[#EC1C24] font-semibold hover:underline disabled:opacity-50 cursor-pointer"
                 >
-                  {cooldownSeconds > 0 ? `Resend code in ${cooldownSeconds}s` : "Resend Code"}
+                  {cooldownSeconds > 0 ? `${t.resendIn} ${cooldownSeconds}s` : t.resend}
                 </button>
               </div>
             </form>

@@ -1,4 +1,15 @@
 // Sufra Web Push Service Worker
+// Push-only worker: intentionally does NOT intercept fetch events or cache HTML/API pages
+// so Safari/iOS never serves stale pages or cached 404 responses.
+
+self.addEventListener("install", function () {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", function (event) {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", function (event) {
   if (!event.data) return;
 

@@ -157,8 +157,8 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
   }, [locale, pathname, router, user]);
 
   return (
-    <header className="w-full bg-white/95 backdrop-blur-md fixed top-0 inset-x-0 z-50 border-b border-gray-100 transition-all">
-      <nav className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
+    <header className="w-full bg-white/95 backdrop-blur-md fixed top-0 inset-x-0 z-50 border-b border-gray-100 transition-all pt-[env(safe-area-inset-top)]">
+      <nav className="max-w-7xl mx-auto px-4 sm:px-6 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] h-20 flex items-center justify-between">
 
         {/* ── Logo + Nav Links ─────────────────────────────────────────── */}
         <div className="flex items-center gap-x-10">

@@ -12,8 +12,6 @@ import NewsletterSection from "../_Components/ListSection";
 import HomeComingSoonTrigger from "../_Components/HomeComingSoonTrigger";
 import { SITE_URL } from "@/lib/seo/metadata";
 
-export const dynamic = "force-dynamic";
-
 export async function generateMetadata({
   params,
 }: {

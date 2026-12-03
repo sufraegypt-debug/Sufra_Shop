@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "../globals.css";
 import Navbar from "../_Components/Navbar";
 import Footer from "../_Components/Footer";
@@ -22,16 +22,30 @@ const cairo = Cairo({
   display: "swap",
 });
 
-export const dynamic = "force-dynamic";
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#ffffff",
+};
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ lang: string }>;
-}): Promise<Metadata> {
-  const { lang } = await params;
+export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://sufra.site"),
+    manifest: "/manifest.json",
+    icons: {
+      icon: [
+        { url: "/favicon.ico", sizes: "any" },
+        { url: "/logoo.svg", type: "image/svg+xml" },
+        { url: "/logoo.png", type: "image/png" },
+      ],
+      apple: "/apple-touch-icon.png",
+    },
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "default",
+      title: "Sufra",
+    },
   };
 }
 
@@ -51,6 +65,7 @@ export default async function LangLayout({
   const locale = lang as Locale;
   const { dir } = getLocaleConfig(locale);
   const isRtl = dir === "rtl";
+  const dict = await getDictionary(locale);
   const orgSchema = getOrganizationSchema();
   const websiteSchema = getWebSiteSchema();
 
@@ -60,16 +75,12 @@ export default async function LangLayout({
       dir={dir}
       className={`${poppins.variable} ${cairo.variable} h-full antialiased`}
     >
-      <head>
-        <link rel="icon" href="/logoo.svg" type="image/svg+xml" />
-        <link rel="alternate icon" href="/logoo.png" type="image/png" />
-        <link rel="apple-touch-icon" href="/logoo.png" />
-        <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#ffffff" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Sufra" />
+      <body
+        className={`min-h-dvh flex flex-col pt-[calc(5rem+env(safe-area-inset-top))] ${
+          isRtl ? "font-cairo" : "font-poppins"
+        }`}
+        style={isRtl ? { fontFamily: "var(--font-cairo), Cairo, sans-serif" } : {}}
+      >
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
@@ -78,17 +89,10 @@ export default async function LangLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
         />
-      </head>
-      <body
-        className={`min-h-full flex flex-col pt-20 ${
-          isRtl ? "font-cairo" : "font-poppins"
-        }`}
-        style={isRtl ? { fontFamily: "var(--font-cairo), Cairo, sans-serif" } : {}}
-      >
         <Navbar locale={locale} />
         {children}
-        <WebPushManager />
-        <Footer locale={locale} />
+        <WebPushManager locale={locale} />
+        <Footer locale={locale} dict={dict.footer} />
       </body>
     </html>
   );
