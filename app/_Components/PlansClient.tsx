@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import walletIllustration from "@/public/SufraWallet.svg";
-import weeklyIllustration from "@/public/SufraWeekly.svg";
 import defaultMealImg from "@/public/Meal.svg";
 import FAQSection from "./FAQSection";
 import ComingSoonModal, { type ComingSoonDictionary } from "./ComingSoonModal";
@@ -351,36 +350,6 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
           </div>
         </section>
 
-        {/* 2. SUFRA WALLET EXPLAINER */}
-        <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-4">
-          <div className="bg-[#FFEB3B] text-black rounded-3xl px-6 sm:px-10 lg:px-12 py-8 sm:py-10 flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="w-full md:w-2/5 flex justify-center">
-              <div className="relative w-64 sm:w-72 h-52 sm:h-60">
-                <Image
-                  src={weeklyIllustration}
-                  alt={dict.walletExplainTitle}
-                  fill
-                  className="object-contain drop-shadow-lg"
-                />
-              </div>
-            </div>
-            <div className="w-full md:w-3/5 flex flex-col items-start text-start space-y-4">
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-black tracking-tight">
-                {dict.walletExplainTitle}
-              </h2>
-              <p className="text-black/85 text-sm sm:text-base font-medium leading-relaxed max-w-xl">
-                {dict.walletExplainBody}
-              </p>
-              <button
-                type="button"
-                onClick={() => goToStep(1)}
-                className="bg-[#EC1C24] hover:bg-[#d0161d] text-white font-bold text-base py-3 px-7 rounded-full transition-all hover:scale-[1.01] active:scale-[0.98] cursor-pointer"
-              >
-                {dict.choosePlanCta}
-              </button>
-            </div>
-          </div>
-        </section>
 
         {/* 3. HOW IT WORKS (4 STEPS) */}
         <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-10">
@@ -432,11 +401,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
               return (
                 <div
                   key={preset.id}
-                  className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between border shadow-xs ${
-                    isHighlighted
+                  className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between border shadow-xs ${isHighlighted
                       ? "bg-[#FEF9C3] border-[#FFEB3B]"
                       : "bg-white border-gray-200"
-                  }`}
+                    }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-4">
@@ -573,11 +541,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                   key={count}
                   type="button"
                   onClick={() => setWizard((prev) => ({ ...prev, people: count }))}
-                  className={`p-6 rounded-2xl border-2 text-start transition-all cursor-pointer ${
-                    selected
+                  className={`p-6 rounded-2xl border-2 text-start transition-all cursor-pointer ${selected
                       ? "bg-[#FEF9C3] border-[#EC1C24] shadow-sm"
                       : "bg-white border-gray-200 hover:border-gray-300"
-                  }`}
+                    }`}
                 >
                   <div className="text-3xl font-extrabold text-[#EC1C24] mb-1">
                     {count}
@@ -635,11 +602,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                       pickedMeals: {},
                     }))
                   }
-                  className={`p-5 rounded-2xl border-2 text-start transition-all cursor-pointer flex flex-col justify-between ${
-                    selected
+                  className={`p-5 rounded-2xl border-2 text-start transition-all cursor-pointer flex flex-col justify-between ${selected
                       ? "bg-[#FEF9C3] border-[#EC1C24] shadow-sm"
                       : "bg-white border-gray-200 hover:border-gray-300"
-                  }`}
+                    }`}
                 >
                   <div>
                     <div className="text-3xl font-extrabold text-[#EC1C24] mb-1">
@@ -700,11 +666,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                     key={prot}
                     type="button"
                     onClick={() => setWizard((prev) => ({ ...prev, protein: prot }))}
-                    className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
-                      active
+                    className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all cursor-pointer ${active
                         ? "bg-[#EC1C24] text-white border-[#EC1C24]"
                         : "bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-300"
-                    }`}
+                      }`}
                   >
                     {proteinLabel(prot)}
                   </button>
@@ -724,11 +689,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                     key={range}
                     type="button"
                     onClick={() => setWizard((prev) => ({ ...prev, priceRange: range }))}
-                    className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all cursor-pointer ${
-                      active
+                    className={`px-4 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all cursor-pointer ${active
                         ? "bg-[#FFEB3B] text-black border-[#EC1C24]"
                         : "bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-300"
-                    }`}
+                      }`}
                   >
                     {priceRangeLabel(range)}
                   </button>
@@ -748,11 +712,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                     key={day}
                     type="button"
                     onClick={() => setWizard((prev) => ({ ...prev, deliveryDay: day }))}
-                    className={`px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold border-2 transition-all cursor-pointer text-center ${
-                      active
+                    className={`px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold border-2 transition-all cursor-pointer text-center ${active
                         ? "bg-[#FEF9C3] text-black border-[#EC1C24]"
                         : "bg-white text-gray-700 border-gray-200 hover:border-gray-300"
-                    }`}
+                      }`}
                   >
                     {dayLabel(day)}
                   </button>
@@ -926,9 +889,8 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                 return (
                   <div
                     key={item.id}
-                    className={`bg-white border-2 rounded-2xl p-3 flex flex-col justify-between shadow-xs transition-all ${
-                      count > 0 ? "border-[#EC1C24]" : "border-gray-200"
-                    }`}
+                    className={`bg-white border-2 rounded-2xl p-3 flex flex-col justify-between shadow-xs transition-all ${count > 0 ? "border-[#EC1C24]" : "border-gray-200"
+                      }`}
                   >
                     <div>
                       <div
