@@ -219,10 +219,58 @@ export async function removeCartItem(
 }
 
 export async function clearCart(userId: string | null, sessionId: string | null) {
+  if (!userId && !sessionId) return;
   const cart = await getOrCreateCart(userId, sessionId);
   if (!cart) return;
 
   await prisma.cartItem.deleteMany({
     where: { cartId: cart.id },
+  });
+}
+
+export async function mergeGuestCartToUser(sessionId: string | null, userId: string) {
+  if (!sessionId || !userId) return;
+
+  const guestCart = await prisma.cart.findFirst({
+    where: { sessionId },
+    include: { items: true },
+  });
+
+  if (!guestCart) return;
+
+  if (guestCart.items.length > 0) {
+    const userCart = await getOrCreateCart(userId, null);
+    if (!userCart) return;
+
+    for (const guestItem of guestCart.items) {
+      const existingItem = userCart.items.find(
+        (item) =>
+          item.productId === guestItem.productId &&
+          item.customizationData === guestItem.customizationData
+      );
+
+      if (existingItem) {
+        await prisma.cartItem.update({
+          where: { id: existingItem.id },
+          data: {
+            quantity: existingItem.quantity + guestItem.quantity,
+          },
+        });
+      } else {
+        await prisma.cartItem.create({
+          data: {
+            cartId: userCart.id,
+            productId: guestItem.productId,
+            quantity: guestItem.quantity,
+            unitPrice: guestItem.unitPrice,
+            customizationData: guestItem.customizationData,
+          },
+        });
+      }
+    }
+  }
+
+  await prisma.cart.delete({
+    where: { id: guestCart.id },
   });
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCartSession } from "@/lib/middleware/authGuard";
+import { getCartSession, GUEST_CART_COOKIE_NAME } from "@/lib/middleware/authGuard";
 import { addItemToCart } from "@/lib/modules/cart/cartService";
 import { ZodError } from "zod";
 
@@ -24,6 +24,13 @@ export async function POST(req: Request) {
 
     if (!userId && sessionId) {
       response.headers.set("x-session-id", sessionId);
+      response.cookies.set(GUEST_CART_COOKIE_NAME, sessionId, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 30 * 24 * 60 * 60,
+        path: "/",
+      });
     }
 
     return response;

@@ -88,8 +88,6 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
       const customEvt = event as CustomEvent;
       if (customEvt.detail && typeof customEvt.detail.count === "number") {
         setCartCount(customEvt.detail.count);
-      } else if (customEvt.detail && typeof customEvt.detail.delta === "number") {
-        setCartCount((prev) => Math.max(0, prev + customEvt.detail.delta));
       } else {
         fetchCartCount();
       }
@@ -121,8 +119,10 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
       console.error("Logout failed", e);
     }
     setUser(null);
+    setCartCount(0);
     setDropdownOpen(false);
     window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: null }));
+    window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count: 0 } }));
     router.push(isRtl ? "/ar" : "/en");
     router.refresh();
   };

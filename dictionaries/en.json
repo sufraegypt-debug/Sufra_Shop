@@ -43,7 +43,9 @@
     "addToCart": "Add to cart",
     "addedToCart": "Added to your cart!",
     "addToCartError": "Could not add item to cart.",
-    "networkError": "Network error. Could not add item to cart."
+    "networkError": "Network error. Could not add item to cart.",
+    "guestCartSaved": "Your cart is saved. Log in to keep it across devices.",
+    "loginToKeepCart": "Log in to keep cart"
   },
   "product": {
     "addToBasket": "Add to Basket",
@@ -63,6 +65,10 @@
     "notFound": "Product not found.",
     "loading": "Loading product...",
     "addedFeedback": "Added to your basket!",
+    "addToCartError": "Could not add item to basket.",
+    "networkError": "Network error. Could not add item to basket.",
+    "guestCartSaved": "Your cart is saved. Log in to keep it.",
+    "loginToKeepCart": "Log in to keep cart",
     "recipeVideo": "Recipe Video",
     "sizeOptions": "Size",
     "customization": "Customization"
@@ -71,6 +77,7 @@
     "title": "Your Basket",
     "empty": "Your basket is empty",
     "emptySubtitle": "Browse our menu and add your favourite meal kits.",
+    "emptyCheckoutRedirect": "Your basket is empty. Add items before checking out.",
     "browseCta": "Browse Menu",
     "item": "Item",
     "quantity": "Qty",
@@ -84,6 +91,9 @@
     "loading": "Loading basket...",
     "updateError": "Failed to update item.",
     "removeError": "Failed to remove item.",
+    "guestSavedTitle": "Your cart is saved",
+    "guestSavedBody": "Log in to keep your basket and access it from any device.",
+    "guestSavedCta": "Log in to keep cart",
     "egp": "EGP",
     "free": "Free",
     "promoCode": "Promo Code",
@@ -100,14 +110,19 @@
     "eWallet": "E-Wallet Transfer",
     "confirmOrder": "Confirm",
     "orderSummary": "Order Summary",
-    "subtotal": "Subtotal",
+    "subtotal": "Box price",
     "deliveryFee": "Delivery Fee",
     "total": "Total",
     "egp": "EGP",
     "loading": "Processing...",
+    "loadingSummary": "Loading your order summary...",
     "success": "Order placed successfully!",
     "error": "Failed to place order. Please try again.",
-    "shipping": "Delivery"
+    "shipping": "Shipping",
+    "loginRequiredTitle": "Log in to complete your order",
+    "loginRequiredBody": "Your basket is saved. Sign in or create an account to choose your delivery address and finish checkout.",
+    "loginRequiredCta": "Sign in to continue",
+    "signupCta": "Create an account"
   },
   "login": {
     "title": "Welcome back",

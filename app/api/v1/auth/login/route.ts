@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { loginUser } from "@/lib/modules/auth/authService";
+import { getGuestCartSessionId, GUEST_CART_COOKIE_NAME } from "@/lib/middleware/authGuard";
+import { mergeGuestCartToUser } from "@/lib/modules/cart/cartService";
 import { ZodError } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +10,15 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const result = await loginUser(body);
+
+    const guestSessionId = getGuestCartSessionId(req);
+    if (guestSessionId) {
+      try {
+        await mergeGuestCartToUser(guestSessionId, result.user.id);
+      } catch (mergeErr) {
+        console.error("Failed to merge guest cart on login:", mergeErr);
+      }
+    }
 
     const response = NextResponse.json({
       success: true,
@@ -23,6 +34,16 @@ export async function POST(req: Request) {
       maxAge: isAdmin ? 2 * 60 * 60 : 7 * 24 * 60 * 60,
       path: "/",
     });
+
+    if (guestSessionId) {
+      response.cookies.set(GUEST_CART_COOKIE_NAME, "", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 0,
+        path: "/",
+      });
+    }
 
     return response;
   } catch (error: any) {

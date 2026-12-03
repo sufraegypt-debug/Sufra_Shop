@@ -43,7 +43,9 @@
     "addToCart": "ضيف للسلة",
     "addedToCart": "اتضاف للسلة!",
     "addToCartError": "مقدرناش نضيف المنتج للسلة.",
-    "networkError": "خطأ في الشبكة. حاول تاني."
+    "networkError": "خطأ في الشبكة. حاول تاني.",
+    "guestCartSaved": "سلّتك اتحفظت. سجّل دخولك عشان تحفظها على حسابك.",
+    "loginToKeepCart": "سجّل دخولك لحفظ السلة"
   },
   "product": {
     "addToBasket": "ضيف للسلة",
@@ -63,6 +65,10 @@
     "notFound": "المنتج مش موجود.",
     "loading": "بنحمّل المنتج...",
     "addedFeedback": "اتضاف للسلة!",
+    "addToCartError": "مقدرناش نضيف المنتج للسلة.",
+    "networkError": "خطأ في الشبكة. حاول تاني.",
+    "guestCartSaved": "سلّتك اتحفظت. سجّل دخولك عشان تحفظها.",
+    "loginToKeepCart": "سجّل دخولك لحفظ السلة",
     "recipeVideo": "فيديو الوصفة",
     "sizeOptions": "الحجم",
     "customization": "التخصيص"
@@ -71,6 +77,7 @@
     "title": "سلتك",
     "empty": "السلة فاضية",
     "emptySubtitle": "تصفّح المنيو وضيف بوكساتك المفضلة.",
+    "emptyCheckoutRedirect": "سلتك فاضية. ضيف بوكسات الأول قبل ما تكمل الطلب.",
     "browseCta": "تصفّح المنيو",
     "item": "المنتج",
     "quantity": "الكمية",
@@ -84,6 +91,9 @@
     "loading": "بنحمّل السلة...",
     "updateError": "مقدرناش نحدّث المنتج.",
     "removeError": "مقدرناش نشيل المنتج.",
+    "guestSavedTitle": "سلتك اتحفظت",
+    "guestSavedBody": "سجّل دخولك عشان تحتفظ بالسلة وتوصلها من أي جهاز.",
+    "guestSavedCta": "سجّل دخولك لحفظ السلة",
     "egp": "جنيه",
     "free": "مجاني",
     "promoCode": "كود خصم",
@@ -100,14 +110,19 @@
     "eWallet": "تحويل إلكتروني",
     "confirmOrder": "تأكيد",
     "orderSummary": "ملخص الطلب",
-    "subtotal": "الإجمالي قبل التوصيل",
+    "subtotal": "سعر البوكس",
     "deliveryFee": "مصاريف التوصيل",
     "total": "الإجمالي",
     "egp": "جنيه",
     "loading": "بنكمّل طلبك...",
+    "loadingSummary": "بنحمّل ملخص الطلب...",
     "success": "اتقبل طلبك بنجاح!",
     "error": "حصل خطأ. حاول تاني.",
-    "shipping": "التوصيل"
+    "shipping": "التوصيل",
+    "loginRequiredTitle": "سجّل دخولك عشان تكمل الطلب",
+    "loginRequiredBody": "سلّتك محفوظة. سجّل دخولك أو اعمل حساب عشان تختار عنوان التوصيل وتكمّل الدفع.",
+    "loginRequiredCta": "سجّل دخولك للمتابعة",
+    "signupCta": "اعمل حساب جديد"
   },
   "login": {
     "title": "أهلاً بيك",

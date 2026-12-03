@@ -28,16 +28,22 @@ interface MenuSectionProps {
 export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
 
   const t = {
-    title:    dict?.pageTitle   ?? (isRtl ? "المنيو"                       : "Our Menu"),
-    viewAll:  dict?.viewMenu    ?? (isRtl ? "كل المنيو"                    : "View All"),
-    loading:  dict?.loading     ?? (isRtl ? "بنحمّل المنيو..."              : "Loading menu..."),
-    empty:    isRtl ? "مفيش منتجات متاحة دلوقتي." : "No products available at the moment.",
-    addLabel: dict?.addToCart   ?? (isRtl ? "ضيف للسلة"                    : "Add to cart"),
-    egp:      dict?.egp         ?? (isRtl ? "جنيه"                         : "EGP"),
+    title:          dict?.pageTitle      ?? (isRtl ? "المنيو"                       : "Our Menu"),
+    viewAll:        dict?.viewMenu       ?? (isRtl ? "كل المنيو"                    : "View All"),
+    loading:        dict?.loading        ?? (isRtl ? "بنحمّل المنيو..."              : "Loading menu..."),
+    empty:          isRtl ? "مفيش منتجات متاحة دلوقتي." : "No products available at the moment.",
+    addLabel:       dict?.addToCart      ?? (isRtl ? "ضيف للسلة"                    : "Add to cart"),
+    addedToCart:    dict?.addedToCart    ?? (isRtl ? "اتضاف للسلة!"                 : "Added to your cart!"),
+    addToCartError: dict?.addToCartError ?? (isRtl ? "مقدرناش نضيف المنتج للسلة."    : "Could not add item to cart."),
+    networkError:   dict?.networkError   ?? (isRtl ? "خطأ في الشبكة. حاول تاني."    : "Network error. Could not add item to cart."),
+    guestCartSaved: dict?.guestCartSaved ?? (isRtl ? "سلّتك اتحفظت. سجّل دخولك عشان تحفظها على حسابك." : "Your cart is saved. Log in to keep it across devices."),
+    loginToKeep:    dict?.loginToKeepCart ?? (isRtl ? "سجّل دخولك لحفظ السلة"      : "Log in to keep cart"),
+    egp:            dict?.egp            ?? (isRtl ? "جنيه"                         : "EGP"),
   };
 
   useEffect(() => {
@@ -67,7 +73,6 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
   const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
     e.stopPropagation();
-    window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: 1 } }));
     try {
       const res = await fetch("/api/v1/cart/items", {
         method: "POST",
@@ -75,12 +80,27 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
         body: JSON.stringify({ productId: product.id, quantity: 1, customizationData: [] }),
       });
       const json = await res.json();
-      if (!json.success) {
-        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
+      if (res.ok && json.success) {
+        const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        setToast({
+          itemName: displayName(product),
+          message: t.addedToCart,
+          isGuest: !json.data?.userId,
+        });
+      } else {
+        setToast({
+          message: json.message || t.addToCartError,
+          isError: true,
+        });
       }
     } catch {
-      window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
+      setToast({
+        message: t.networkError,
+        isError: true,
+      });
     }
+    window.setTimeout(() => setToast(null), 5000);
   };
 
   // Resolve display name and description per locale
@@ -93,6 +113,43 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
 
   return (
     <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-10 relative">
+      {toast && (
+        <div
+          role="status"
+          className={`fixed top-24 end-4 sm:end-6 z-50 max-w-sm rounded-2xl p-4 shadow-xl border text-xs sm:text-sm ${
+            toast.isError
+              ? "bg-red-50 border-[#EC1C24] text-[#EC1C24]"
+              : "bg-white border-gray-200 text-gray-900"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-bold">
+                {toast.itemName ? `${toast.itemName} — ${toast.message}` : toast.message}
+              </p>
+              {toast.isGuest && (
+                <p className="text-gray-600 text-xs">
+                  {t.guestCartSaved}{" "}
+                  <Link
+                    href={`${prefix}/login?next=${encodeURIComponent(`${prefix}/cart`)}`}
+                    className="font-bold text-[#EC1C24] underline hover:opacity-80"
+                  >
+                    {t.loginToKeep}
+                  </Link>
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Close"
+              className="text-gray-400 hover:text-gray-700 font-bold"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex items-center justify-between mb-8">
         <h2 className="text-2xl sm:text-3xl font-extrabold text-[#333333] tracking-tight">
           {t.title}
@@ -131,14 +188,16 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
                       bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
                     }`}
                   >
-                    {/* Badge — always start-aligned (no dir flip) */}
-                    <div
-                      className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-semibold z-10 ${
-                        badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
-                      }`}
-                    >
-                      {item.discountBadge || "20%"}
-                    </div>
+                    {/* Badge — always start-aligned (no dir flip), only shown if discount exists */}
+                    {item.discountBadge && (
+                      <div
+                        className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-semibold z-10 ${
+                          badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
+                        }`}
+                      >
+                        {item.discountBadge}
+                      </div>
+                    )}
                     <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
                       <Image
                         src={item.imageUrl || defaultMealImg}

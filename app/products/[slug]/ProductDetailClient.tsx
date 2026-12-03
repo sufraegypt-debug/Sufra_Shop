@@ -68,8 +68,9 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
   // Dynamic customization state: map of ingredientId -> removed boolean
   const [removedIngredientIds, setRemovedIngredientIds] = useState<Record<string, boolean>>({});
   const [addedCombo, setAddedCombo] = useState<boolean>(false);
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
   const [comingSoonOpen, setComingSoonOpen] = useState<boolean>(false);
+  const routePrefix = isRtl ? "/ar" : "/en";
 
   useEffect(() => {
     async function fetchData() {
@@ -127,15 +128,18 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
   };
 
   // Add to Cart handler via backend API
-  async function handleAddToCart(productIdToAdd?: string) {
+  async function handleAddToCart(productIdToAdd?: string, itemNameOverride?: string): Promise<boolean> {
     setAddingToCart(true);
-    setFeedbackMsg(null);
+    setFeedbackToast(null);
 
     const targetId = productIdToAdd || product?.id;
-    if (!targetId) return;
+    if (!targetId) {
+      setAddingToCart(false);
+      return false;
+    }
 
     // Build dynamic customization payload from product ingredients
-    const customizationData: any[] = [];
+    const customizationData: Array<{ id: string; name: string; active?: boolean; priceModifier?: number }> = [];
     if (!productIdToAdd && product?.ingredients) {
       product.ingredients.forEach((ing) => {
         const isRemoved = !!removedIngredientIds[ing.id];
@@ -156,8 +160,11 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       });
     }
 
-    // Optimistic cart count increment
-    window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: 1 } }));
+    const displayItemName =
+      itemNameOverride ||
+      (isRtl && (product as ProductDetail & { nameAr?: string })?.nameAr
+        ? (product as ProductDetail & { nameAr?: string }).nameAr
+        : product?.name);
 
     try {
       const res = await fetch("/api/v1/cart/items", {
@@ -171,12 +178,28 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       });
 
       const json = await res.json();
-      if (!json.success) {
-        // Rollback optimistic update if failed
-        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
+      if (res.ok && json.success) {
+        const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        setFeedbackToast({
+          itemName: displayItemName,
+          message: dict?.addedFeedback ?? (isRtl ? "اتضاف للسلة!" : "Added to your basket!"),
+          isGuest: !json.data?.userId,
+        });
+        return true;
       }
-    } catch (e) {
-      window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { delta: -1 } }));
+
+      setFeedbackToast({
+        message: json.message || dict?.addToCartError || (isRtl ? "مقدرناش نضيف المنتج للسلة." : "Could not add item to basket."),
+        isError: true,
+      });
+      return false;
+    } catch {
+      setFeedbackToast({
+        message: dict?.networkError || (isRtl ? "خطأ في الشبكة. حاول تاني." : "Network error. Could not add item to basket."),
+        isError: true,
+      });
+      return false;
     } finally {
       setAddingToCart(false);
     }
@@ -189,9 +212,11 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       return;
     }
     setBuyingNow(true);
-    await handleAddToCart();
+    const ok = await handleAddToCart();
     setBuyingNow(false);
-    router.push(`${prefix}/payment`);
+    if (ok) {
+      router.push(`${routePrefix}/payment`);
+    }
   }
 
   if (loading) {
@@ -229,6 +254,48 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
 
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12">
+      {feedbackToast && (
+        <div
+          role="status"
+          className={`fixed top-24 end-4 sm:end-6 z-50 max-w-sm rounded-2xl p-4 shadow-xl border text-xs sm:text-sm ${
+            feedbackToast.isError
+              ? "bg-red-50 border-[#ED1C24] text-[#ED1C24]"
+              : "bg-white border-gray-200 text-gray-900"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-bold">
+                {feedbackToast.itemName
+                  ? `${feedbackToast.itemName} — ${feedbackToast.message}`
+                  : feedbackToast.message}
+              </p>
+              {feedbackToast.isGuest && (
+                <p className="text-gray-600 text-xs">
+                  {dict?.guestCartSaved ??
+                    (isRtl
+                      ? "سلّتك اتحفظت. سجّل دخولك عشان تحفظها."
+                      : "Your cart is saved. Log in to keep it.")}{" "}
+                  <Link
+                    href={`${routePrefix}/login?next=${encodeURIComponent(`${routePrefix}/cart`)}`}
+                    className="font-bold text-[#EC1C24] underline hover:opacity-80"
+                  >
+                    {dict?.loginToKeepCart ?? (isRtl ? "سجّل دخولك لحفظ السلة" : "Log in to keep cart")}
+                  </Link>
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setFeedbackToast(null)}
+              aria-label="Close"
+              className="text-gray-400 hover:text-gray-700 font-bold"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 1. HERO SECTION & CAROUSEL */}
       <section
@@ -517,12 +584,14 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                       className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
                         }`}
                     >
-                      <div
-                        className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
-                          }`}
-                      >
-                        {item.discountBadge || "20%"}
-                      </div>
+                      {item.discountBadge && (
+                        <div
+                          className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
+                            }`}
+                        >
+                          {item.discountBadge}
+                        </div>
+                      )}
 
                       <div className="relative w-36 h-28 flex items-center justify-center transform hover:scale-105 transition-transform duration-300">
                         <Image
@@ -559,7 +628,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                       </div>
 
                       <button
-                        onClick={() => handleAddToCart(item.id)}
+                        onClick={() => handleAddToCart(item.id, item.name)}
                         aria-label="Add to cart"
                         className="w-7 h-7 rounded-lg bg-[#ED1C24] text-white flex items-center justify-center hover:bg-[#d0161d] active:scale-95 transition-all shadow-xs cursor-pointer"
                       >

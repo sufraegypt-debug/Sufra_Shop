@@ -41,9 +41,10 @@ interface CartClientProps {
   locale?: import("@/lib/i18n.shared").Locale;
   dict?: Record<string, string>;
   comingSoonDict?: ComingSoonDictionary;
+  emptyRedirect?: boolean;
 }
 
-export default function CartClient({ locale = "en", dict, comingSoonDict }: CartClientProps) {
+export default function CartClient({ locale = "en", dict, comingSoonDict, emptyRedirect = false }: CartClientProps) {
   const [cart, setCart] = useState<CartData | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -51,14 +52,15 @@ export default function CartClient({ locale = "en", dict, comingSoonDict }: Cart
   const [comingSoonOpen, setComingSoonOpen] = useState(false);
 
   const isRtl = locale === "ar";
-  const prefix = isRtl ? "/ar" : "";
+  const prefix = isRtl ? "/ar" : "/en";
 
   const t = {
     title: dict?.title ?? (isRtl ? "سلتك" : "Your Sufra Basket"),
     subtitle: isRtl ? "بوكسات وجبات مصرية أصيلة جاهزة لمطبخك." : "Fresh, authentic Egyptian meal kits prepared for your kitchen.",
     loading: dict?.loading ?? (isRtl ? "بنحمّل السلة..." : "Loading your basket..."),
     empty: dict?.empty ?? (isRtl ? "السلة فاضية" : "Your Basket is Empty"),
-    emptyDesc: isRtl ? "لسا ضفتش بوكسات" : "Looks like you haven't added any delicious meal kits to your basket yet.",
+    emptyDesc: dict?.emptySubtitle ?? (isRtl ? "تصفّح المنيو وضيف بوكساتك المفضلة." : "Browse our menu and add your favourite meal kits."),
+    emptyCheckoutRedirect: dict?.emptyCheckoutRedirect ?? (isRtl ? "سلتك فاضية. ضيف بوكسات الأول قبل ما تكمل الطلب." : "Your basket is empty. Add items before checking out."),
     browse: dict?.browseCta ?? (isRtl ? "تصفّح المنيو" : "Explore Menu"),
     items: isRtl ? "منتجات في السلة" : "Cart Items",
     addMore: isRtl ? "+ ضيف أكتر" : "+ Add More Items",
@@ -68,6 +70,9 @@ export default function CartClient({ locale = "en", dict, comingSoonDict }: Cart
     delivery: dict?.deliveryFee ?? (isRtl ? "مصاريف التوصيل" : "Delivery Fee"),
     total: dict?.total ?? (isRtl ? "الإجمالي" : "Total"),
     checkout: dict?.checkout ?? (isRtl ? "تأكيد الطلب" : "Proceed to Checkout"),
+    guestSavedTitle: dict?.guestSavedTitle ?? (isRtl ? "سلتك اتحفظت" : "Your cart is saved"),
+    guestSavedBody: dict?.guestSavedBody ?? (isRtl ? "سجّل دخولك عشان تحتفظ بالسلة وتوصلها من أي جهاز." : "Log in to keep your basket and access it from any device."),
+    guestSavedCta: dict?.guestSavedCta ?? (isRtl ? "سجّل دخولك لحفظ السلة" : "Log in to keep cart"),
     egp: dict?.egp ?? (isRtl ? "جنيه" : "EGP"),
     updateErr: dict?.updateError ?? (isRtl ? "مقدرناش نحدّث الكمية" : "Failed to update item quantity."),
     removeErr: dict?.removeError ?? (isRtl ? "مقدرناش نشيل المنتج" : "Failed to remove item."),
@@ -159,6 +164,33 @@ export default function CartClient({ locale = "en", dict, comingSoonDict }: Cart
       {errorMsg && (
         <div className="mb-6 p-4 rounded-xl bg-red-50 border border-[#ED1C24] text-[#ED1C24] text-sm font-bold text-center">
           {errorMsg}
+        </div>
+      )}
+
+      {/* Empty Checkout Redirect Notice */}
+      {emptyRedirect && (!cart || !cart.items || cart.items.length === 0) && !loading && (
+        <div className="mb-6 p-4 rounded-2xl bg-[#FEF9C3] border border-[#FFEB3B] text-black text-sm font-semibold text-center max-w-2xl mx-auto">
+          {t.emptyCheckoutRedirect}
+        </div>
+      )}
+
+      {/* Guest Cart Saved Banner */}
+      {!loading && cart && cart.items && cart.items.length > 0 && !cart.userId && (
+        <div className="mb-6 p-4 sm:p-5 rounded-2xl bg-[#FEF9C3] border border-[#FFEB3B] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="font-extrabold text-black text-sm sm:text-base">
+              {t.guestSavedTitle}
+            </p>
+            <p className="text-xs sm:text-sm text-black/80 font-medium mt-0.5">
+              {t.guestSavedBody}
+            </p>
+          </div>
+          <Link
+            href={`${prefix}/login?next=${encodeURIComponent(`${prefix}/cart`)}`}
+            className="shrink-0 bg-[#EC1C24] hover:bg-[#d0161d] text-white font-bold text-xs sm:text-sm px-5 py-2.5 rounded-full transition-colors text-center"
+          >
+            {t.guestSavedCta}
+          </Link>
         </div>
       )}
 

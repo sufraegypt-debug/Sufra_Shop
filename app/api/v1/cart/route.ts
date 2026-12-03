@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCartSession } from "@/lib/middleware/authGuard";
+import { getCartSession, GUEST_CART_COOKIE_NAME } from "@/lib/middleware/authGuard";
 import { getCartDetails, clearCart } from "@/lib/modules/cart/cartService";
 
 export const dynamic = "force-dynamic";
@@ -40,10 +40,22 @@ export async function DELETE(req: Request) {
     const { userId, sessionId } = getCartSession(req);
     await clearCart(userId, sessionId);
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: "Cart cleared successfully.",
     });
+
+    if (!userId && sessionId) {
+      response.cookies.set(GUEST_CART_COOKIE_NAME, "", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge: 0,
+        path: "/",
+      });
+    }
+
+    return response;
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to clear cart." },

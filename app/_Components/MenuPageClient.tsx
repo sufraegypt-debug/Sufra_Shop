@@ -46,6 +46,8 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
     addedToCart: dict?.addedToCart ?? (isRtl ? "اتضاف للسلة!" : "Added to your cart!"),
     cartError: dict?.addToCartError ?? (isRtl ? "مقدرناش نضيف المنتج." : "Could not add item to cart."),
     netError: dict?.networkError ?? (isRtl ? "خطأ في الشبكة. حاول تاني." : "Network error. Could not add item to cart."),
+    guestCartSaved: dict?.guestCartSaved ?? (isRtl ? "سلّتك اتحفظت. سجّل دخولك عشان تحفظها على حسابك." : "Your cart is saved. Log in to keep it across devices."),
+    loginToKeep: dict?.loginToKeepCart ?? (isRtl ? "سجّل دخولك لحفظ السلة" : "Log in to keep cart"),
     beef: dict?.proteinBeef ?? (isRtl ? "لحمة" : "Beef"),
     chicken: dict?.proteinChicken ?? (isRtl ? "فراخ" : "Chicken"),
     pasta: dict?.proteinPasta ?? (isRtl ? "مكرونة" : "Pasta"),
@@ -62,7 +64,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
   const [selectedProtein, setSelectedProtein] = useState("All");
   const [selectedPriceRange, setSelectedPriceRange] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState("All");
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
 
   useEffect(() => {
     async function fetchMenuData() {
@@ -95,11 +97,27 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
         body: JSON.stringify({ productId: product.id, quantity: 1, customizationData: [] }),
       });
       const json = await res.json();
-      setFeedbackMsg(json.success ? `${t.addedToCart}` : (json.message || t.cartError));
-      setTimeout(() => setFeedbackMsg(null), 3000);
+      if (res.ok && json.success) {
+        const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
+        window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        setFeedbackToast({
+          itemName: displayName(product),
+          message: t.addedToCart,
+          isGuest: !json.data?.userId,
+        });
+      } else {
+        setFeedbackToast({
+          message: json.message || t.cartError,
+          isError: true,
+        });
+      }
+      window.setTimeout(() => setFeedbackToast(null), 5000);
     } catch {
-      setFeedbackMsg(t.netError);
-      setTimeout(() => setFeedbackMsg(null), 3000);
+      setFeedbackToast({
+        message: t.netError,
+        isError: true,
+      });
+      window.setTimeout(() => setFeedbackToast(null), 5000);
     }
   };
 
@@ -136,9 +154,43 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-gray-900">
-      {feedbackMsg && (
-        <div className={`fixed top-24 z-50 bg-[#ED1C24] text-white px-5 py-3 rounded-xl shadow-lg text-sm font-semibold animate-bounce ${isRtl ? "left-6" : "right-6"}`}>
-          {feedbackMsg}
+      {feedbackToast && (
+        <div
+          role="status"
+          className={`fixed top-24 end-4 sm:end-6 z-50 max-w-sm rounded-2xl p-4 shadow-xl border text-xs sm:text-sm ${
+            feedbackToast.isError
+              ? "bg-red-50 border-[#ED1C24] text-[#ED1C24]"
+              : "bg-white border-gray-200 text-gray-900"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-bold">
+                {feedbackToast.itemName
+                  ? `${feedbackToast.itemName} — ${feedbackToast.message}`
+                  : feedbackToast.message}
+              </p>
+              {feedbackToast.isGuest && (
+                <p className="text-gray-600 text-xs">
+                  {t.guestCartSaved}{" "}
+                  <Link
+                    href={`${prefix}/login?next=${encodeURIComponent(`${prefix}/cart`)}`}
+                    className="font-bold text-[#EC1C24] underline hover:opacity-80"
+                  >
+                    {t.loginToKeep}
+                  </Link>
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setFeedbackToast(null)}
+              aria-label="Close"
+              className="text-gray-400 hover:text-gray-700 font-bold"
+            >
+              ×
+            </button>
+          </div>
         </div>
       )}
 
@@ -254,9 +306,11 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
                 <div key={item.id} className="bg-white border border-gray-200/90 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200 group">
                   <Link href={`${prefix}/products/${item.slug}`} className="block">
                     <div className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3.5 transition-transform duration-300 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"}`}>
-                      <div className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"}`}>
-                        {item.discountBadge || "20%"}
-                      </div>
+                      {item.discountBadge && (
+                        <div className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"}`}>
+                          {item.discountBadge}
+                        </div>
+                      )}
                       <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
                         <Image src={item.imageUrl || defaultMealImg} alt={name} width={140} height={110} className="object-contain drop-shadow-sm" />
                       </div>

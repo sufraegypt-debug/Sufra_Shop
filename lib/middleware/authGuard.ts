@@ -106,12 +106,28 @@ export async function requireAdminReAuth(req: Request): Promise<TokenPayload | N
   return adminUser;
 }
 
+export const GUEST_CART_COOKIE_NAME = "sufra_cart_session";
+
+function parseCookieValue(cookieHeader: string, name: string): string | null {
+  if (!cookieHeader) return null;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+export function getGuestCartSessionId(req: Request): string | null {
+  const headerSession = req.headers.get("x-session-id") || req.headers.get("session-id");
+  if (headerSession) return headerSession;
+  const cookieHeader = req.headers.get("cookie") || "";
+  return parseCookieValue(cookieHeader, GUEST_CART_COOKIE_NAME);
+}
+
 export function getCartSession(req: Request): { userId: string | null; sessionId: string | null } {
   const user = getAuthUser(req);
-  const sessionId = req.headers.get("x-session-id") || req.headers.get("session-id") || null;
+  const sessionId = user ? null : getGuestCartSessionId(req);
 
   return {
     userId: user ? user.userId : null,
-    sessionId: user ? null : sessionId,
+    sessionId,
   };
 }

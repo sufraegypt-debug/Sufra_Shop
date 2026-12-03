@@ -23,18 +23,23 @@ export async function generateMetadata({
 
 export default async function LocaleCartPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ lang: string }>;
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { lang } = await params;
   if (!["en", "ar"].includes(lang)) notFound();
   const locale = lang as Locale;
   const dict = await getDictionary(locale);
+  const sp = searchParams ? await searchParams : {};
+  const emptyRedirect = sp.empty === "1";
   return (
     <CartClient
       locale={locale}
       dict={dict.cart}
       comingSoonDict={dict.comingSoon}
+      emptyRedirect={emptyRedirect}
     />
   );
 }

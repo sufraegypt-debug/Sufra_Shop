@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 // Icons from public/pay as provided
@@ -28,7 +29,7 @@ interface PaymentClientProps {
 export default function PaymentClient({ locale = "en", dict, comingSoonDict }: PaymentClientProps) {
   const router = useRouter();
   const isRtl = locale === "ar";
-  const prefix = isRtl ? "/ar" : "";
+  const prefix = isRtl ? "/ar" : "/en";
   const [comingSoonOpen, setComingSoonOpen] = useState(!ORDERS_ENABLED);
 
   const t = {
@@ -41,17 +42,22 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
     card: dict?.card ?? (isRtl ? "بطاقة بنكية" : "Card"),
     wallet: dict?.wallet ?? (isRtl ? "محفظة سفرة" : "Sufra Wallet"),
     eWallet: dict?.eWallet ?? (isRtl ? "محفظة" : "e wallets"),
-    summary: isRtl ? "ملخص الطلب" : "Order Summary",
-    boxPrice: isRtl ? "سعر البوكس" : "Box price",
+    summary: dict?.orderSummary ?? (isRtl ? "ملخص الطلب" : "Order Summary"),
+    boxPrice: dict?.subtotal ?? (isRtl ? "سعر البوكس" : "Box price"),
     shipping: dict?.shipping ?? (isRtl ? "التوصيل" : "Shipping"),
     total: dict?.total ?? (isRtl ? "الإجمالي" : "Total"),
     confirm: dict?.confirmOrder ?? (isRtl ? "تأكيد" : "Confirm"),
     processing: dict?.loading ?? (isRtl ? "بنكمّل طلبك..." : "Processing..."),
+    loadingSummary: dict?.loadingSummary ?? (isRtl ? "بنحمّل ملخص الطلب..." : "Loading your order summary..."),
+    loginRequiredTitle: dict?.loginRequiredTitle ?? (isRtl ? "سجّل دخولك عشان تكمل الطلب" : "Log in to complete your order"),
+    loginRequiredBody: dict?.loginRequiredBody ?? (isRtl ? "سلّتك محفوظة. سجّل دخولك أو اعمل حساب عشان تختار عنوان التوصيل وتكمّل الدفع." : "Your basket is saved. Sign in or create an account to choose your delivery address and finish checkout."),
+    loginRequiredCta: dict?.loginRequiredCta ?? (isRtl ? "سجّل دخولك للمتابعة" : "Sign in to continue"),
+    signupCta: dict?.signupCta ?? (isRtl ? "اعمل حساب جديد" : "Create an account"),
     cardNumber: isRtl ? "رقم البطاقة" : "Card Number",
     cvc: isRtl ? "كود الأمان" : "CVC",
     expiry: isRtl ? "تاريخ الانتهاء" : "Expiry",
     codNote: isRtl ? "تم اختيار الدفع عند الاستلام." : "Cash on Delivery selected.",
-    codDesc: isRtl ? "ستدفع نقداً للسائق عند استلام بوكسك." : `You will pay ${0} EGP in cash to the delivery driver when your meal kit arrives.`,
+    codDesc: isRtl ? "ستدفع نقداً للسائق عند استلام بوكسك." : "You will pay in cash to the delivery driver when your meal kit arrives.",
     walletNote: isRtl ? "تم اختيار محفظة سفرة." : "Sufra Wallet selected.",
     walletDesc: isRtl ? "سيُخصم المبلغ من رصيد محفظتك." : "Payment will be deducted directly from your Sufra Wallet balance.",
     uploadLabel: isRtl ? "ارفع السكرينشوت" : "Upload or drag and drop screenshot",
@@ -80,35 +86,50 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
   const [screenshotPreview, setScreenshotPreview] = useState<string | null>(null);
 
   // UI state
-  const [cart, setCart] = useState<CartData>({ subtotal: 125, deliveryFee: 20, total: 145 });
-  const [walletBalance, setWalletBalance] = useState<number>(0);
+  const [cart, setCart] = useState<CartData | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [cartLoading, setCartLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Fetch cart data & user default address
+  // Verify session, fetch cart data & user default address
   useEffect(() => {
+    if (!ORDERS_ENABLED) return;
+
     async function loadInitialData() {
       try {
         setCartLoading(true);
 
+        const authRes = await fetch("/api/v1/auth/me", { cache: "no-store" });
+        const authJson = await authRes.json();
+        if (!authRes.ok || !authJson.success) {
+          setIsAuthenticated(false);
+          return;
+        }
+        setIsAuthenticated(true);
+
         // Fetch Cart
-        const cartRes = await fetch("/api/v1/cart");
+        const cartRes = await fetch("/api/v1/cart", { cache: "no-store" });
         const cartJson = await cartRes.json();
-        if (cartJson.success && cartJson.data) {
-          setCart({
-            subtotal: cartJson.data.subtotal || 125,
-            deliveryFee: cartJson.data.deliveryFee || 20,
-            total: cartJson.data.total || 145,
-          });
+        const items = cartJson?.data?.items;
+        if (!cartRes.ok || !cartJson.success || !Array.isArray(items) || items.length === 0) {
+          router.replace(`${prefix}/cart?empty=1`);
+          return;
         }
 
+        setCart({
+          subtotal: Number(cartJson.data.subtotal),
+          deliveryFee: Number(cartJson.data.deliveryFee),
+          total: Number(cartJson.data.total),
+          itemsCount: Number(cartJson.data.itemCount || items.length),
+        });
+
         // Fetch User Addresses to prefill Location fields
-        const addrRes = await fetch("/api/v1/addresses");
+        const addrRes = await fetch("/api/v1/addresses", { cache: "no-store" });
         const addrJson = await addrRes.json();
         if (addrJson.success && Array.isArray(addrJson.data) && addrJson.data.length > 0) {
-          const defaultAddr = addrJson.data.find((a: any) => a.isDefault) || addrJson.data[0];
+          const defaultAddr = addrJson.data.find((a: { isDefault?: boolean }) => a.isDefault) || addrJson.data[0];
           setAddressId(defaultAddr.id);
           setPhone(defaultAddr.phone || "");
           setStreet(defaultAddr.street || "");
@@ -121,7 +142,7 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
     }
 
     loadInitialData();
-  }, []);
+  }, [prefix, router]);
 
   const handleScreenshotChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -308,6 +329,49 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
     );
   }
 
+  if (cartLoading) {
+    return (
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center min-h-[60vh]">
+        <div className="inline-block animate-spin rounded-full h-10 w-10 border-4 border-[#ED1C24] border-t-transparent mb-4" />
+        <p className="text-gray-500 font-medium text-sm">{t.loadingSummary}</p>
+      </main>
+    );
+  }
+
+  if (isAuthenticated === false) {
+    const loginNext = encodeURIComponent(`${prefix}/payment`);
+    return (
+      <main className="w-full max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-14 min-h-[60vh]">
+        <div className="bg-[#FEF9C3] border border-[#FFEB3B] rounded-3xl p-8 sm:p-10 text-center shadow-sm">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#EC1C24] mb-3">
+            {t.loginRequiredTitle}
+          </h1>
+          <p className="text-sm sm:text-base text-black/80 font-medium mb-7 max-w-md mx-auto">
+            {t.loginRequiredBody}
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              href={`${prefix}/login?next=${loginNext}`}
+              className="w-full sm:w-auto bg-[#EC1C24] hover:bg-[#d0161d] text-white font-bold text-base py-3.5 px-8 rounded-full transition-all"
+            >
+              {t.loginRequiredCta}
+            </Link>
+            <Link
+              href={`${prefix}/signup?next=${loginNext}`}
+              className="w-full sm:w-auto bg-white border border-[#EC1C24] text-[#EC1C24] hover:bg-red-50 font-bold text-base py-3.5 px-8 rounded-full transition-all"
+            >
+              {t.signupCta}
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!cart) {
+    return null;
+  }
+
   return (
     <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Page Title */}
@@ -348,8 +412,8 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
                   }`}
               >
-                <Image src={cashIcon} alt="Cash On Delivery" width={28} height={28} className="mb-2" />
-                <span className="text-xs">Cash On Delivery</span>
+                <Image src={cashIcon} alt={t.cod} width={28} height={28} className="mb-2" />
+                <span className="text-xs">{t.cod}</span>
               </button>
 
               {/* Card */}
@@ -361,8 +425,8 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
                   }`}
               >
-                <Image src={cardIcon} alt="Card" width={28} height={28} className="mb-2" />
-                <span className="text-xs">Card</span>
+                <Image src={cardIcon} alt={t.card} width={28} height={28} className="mb-2" />
+                <span className="text-xs">{t.card}</span>
               </button>
 
               {/* Wallet */}
@@ -374,8 +438,8 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
                   }`}
               >
-                <Image src={walletIcon} alt="Wallet" width={28} height={28} className="mb-2" />
-                <span className="text-xs">Sufra Wallet</span>
+                <Image src={walletIcon} alt={t.wallet} width={28} height={28} className="mb-2" />
+                <span className="text-xs">{t.wallet}</span>
               </button>
 
               {/* e wallets */}
@@ -387,8 +451,8 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
                     : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
                   }`}
               >
-                <Image src={walletIcon} alt="e wallets" width={28} height={28} className="mb-2" />
-                <span className="text-xs">e wallets</span>
+                <Image src={walletIcon} alt={t.eWallet} width={28} height={28} className="mb-2" />
+                <span className="text-xs">{t.eWallet}</span>
               </button>
             </div>
           </div>
@@ -430,16 +494,16 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
           {/* Order Summary */}
           <div className="space-y-3 text-sm">
             <div className="flex items-center justify-between text-gray-600">
-              <span>Box price</span>
-              <span className="font-bold text-gray-900">{cart.subtotal}</span>
+              <span>{t.boxPrice}</span>
+              <span className="font-bold text-gray-900" dir="ltr">{cart.subtotal} {t.egp}</span>
             </div>
             <div className="flex items-center justify-between text-gray-600">
-              <span>Shipping</span>
-              <span className="font-bold text-gray-900">{cart.deliveryFee}</span>
+              <span>{t.shipping}</span>
+              <span className="font-bold text-gray-900" dir="ltr">{cart.deliveryFee} {t.egp}</span>
             </div>
             <div className="flex items-center justify-between text-base pt-1">
-              <span className="font-bold text-gray-900">Total</span>
-              <span className="font-extrabold text-[#ED1C24] text-lg">{cart.total}</span>
+              <span className="font-bold text-gray-900">{t.total}</span>
+              <span className="font-extrabold text-[#ED1C24] text-lg" dir="ltr">{cart.total} {t.egp}</span>
             </div>
           </div>
 
