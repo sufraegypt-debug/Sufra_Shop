@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 type Locale = "en" | "ar";
 
@@ -12,10 +12,21 @@ interface LoginClientProps {
   dict?: Record<string, string>;
 }
 
-export default function LoginClient({ locale = "en", dict }: LoginClientProps) {
+function getSafeNextPath(nextParam: string | null): string | null {
+  if (!nextParam) return null;
+  if (!nextParam.startsWith("/") || nextParam.startsWith("//") || nextParam.startsWith("/\\")) {
+    return null;
+  }
+  return nextParam;
+}
+
+function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isRtl = locale === "ar";
-  const prefix = isRtl ? "/ar" : "";
+  const prefix = isRtl ? "/ar" : "/en";
+  const nextParam = getSafeNextPath(searchParams.get("next"));
+  const reasonParam = searchParams.get("reason");
 
   // Form states
   const [email, setEmail] = useState("");
@@ -43,16 +54,27 @@ export default function LoginClient({ locale = "en", dict }: LoginClientProps) {
     };
   }, []);
 
-  // Store auth token helper
-  const handleAuthSuccess = (token: string, user: any) => {
+  // Store auth token helper & role-aware redirect
+  const handleAuthSuccess = (token: string, user: { fullName?: string; email?: string; role?: string }) => {
     if (typeof window !== "undefined") {
       localStorage.setItem("sufra_token", token);
       window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
+      window.dispatchEvent(new CustomEvent("sufra_cart_change"));
     }
     setSuccessMessage(`${isRtl ? "أهلاً " : "Welcome back, "} ${user.fullName || user.email}!`);
+
+    const isAdmin = user.role === "ADMIN";
+    let targetPath = prefix;
+    if (isAdmin) {
+      targetPath = nextParam && nextParam.startsWith("/admin") ? nextParam : "/admin";
+    } else if (nextParam && !nextParam.startsWith("/admin")) {
+      targetPath = nextParam;
+    }
+
     setTimeout(() => {
-      router.push(prefix || "/en");
-    }, 400);
+      router.push(targetPath);
+      router.refresh();
+    }, 300);
   };
 
   // Standard Email/Password Login
@@ -180,6 +202,15 @@ export default function LoginClient({ locale = "en", dict }: LoginClientProps) {
         {/* Right Side: Login Form White Box */}
         <div className="w-full md:w-[420px] bg-white rounded-2xl p-6 sm:p-8 shadow-md flex flex-col justify-center z-10">
 
+          {/* Inactivity Notice */}
+          {reasonParam === "inactivity" && !errorMessage && (
+            <div className="mb-4 p-3 rounded-lg bg-[#FEF9C3] border border-[#FFEB3B] text-black text-xs font-semibold leading-relaxed">
+              {isRtl
+                ? "انتهت جلستك بعد 30 دقيقة من عدم النشاط. من فضلك سجّل دخولك تاني."
+                : "Your session expired after 30 minutes of inactivity. Please sign in again."}
+            </div>
+          )}
+
           {/* Error & Success Alert Badges */}
           {errorMessage && (
             <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold leading-relaxed">
@@ -282,7 +313,7 @@ export default function LoginClient({ locale = "en", dict }: LoginClientProps) {
             <div className="text-center pt-3 border-t border-gray-100">
               <span className="text-xs text-gray-500">Don't have an account? </span>
               <Link
-                href={`${prefix}/signup`}
+                href={`${prefix}/signup${nextParam ? `?next=${encodeURIComponent(nextParam)}` : ""}`}
                 className="text-xs font-bold text-[#EC1C24] hover:underline"
               >
                 {isRtl ? "إنشئ حساب" : "Sign up"}
@@ -292,5 +323,19 @@ export default function LoginClient({ locale = "en", dict }: LoginClientProps) {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function LoginClient(props: LoginClientProps) {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 my-12 flex items-center justify-center min-h-[420px]">
+          <div className="w-10 h-10 border-4 border-[#EC1C24] border-t-transparent rounded-full animate-spin" />
+        </main>
+      }
+    >
+      <LoginFormInner {...props} />
+    </Suspense>
   );
 }

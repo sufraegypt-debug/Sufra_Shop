@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import "../globals.css";
 import logo from "@/public/sufraLogoRed.svg";
 
 interface AdminUser {
@@ -13,55 +14,60 @@ interface AdminUser {
   role: string;
 }
 
+function getAdminLoginUrl(reason?: string): string {
+  let locale = "en";
+  if (typeof document !== "undefined") {
+    const match = document.cookie.match(/(?:^|;\s*)NEXT_LOCALE=(en|ar)/);
+    if (match) locale = match[1];
+  }
+  const base = `/${locale}/login?next=${encodeURIComponent("/admin")}`;
+  return reason ? `${base}&reason=${encodeURIComponent(reason)}` : base;
+}
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const isLoginPage = pathname === "/admin/login";
-
   useEffect(() => {
-    if (isLoginPage) {
-      setLoading(false);
-      return;
-    }
-
     async function checkAdminAuth() {
       try {
-        const res = await fetch("/api/v1/auth/me");
+        const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
         const json = await res.json();
 
         if (json.success && json.data && json.data.role === "ADMIN") {
           setUser(json.data);
         } else {
-          router.push("/admin/login");
+          setUser(null);
+          router.replace(getAdminLoginUrl());
         }
-      } catch (err) {
-        router.push("/admin/login");
+      } catch {
+        setUser(null);
+        router.replace(getAdminLoginUrl());
       } finally {
         setLoading(false);
       }
     }
 
     checkAdminAuth();
-  }, [pathname, isLoginPage, router]);
+  }, [pathname, router]);
 
   // Frontend Inactivity Timeout (30 Minutes)
   useEffect(() => {
-    if (isLoginPage) return;
+    if (!user) return;
 
     const INACTIVITY_LIMIT_MS = 30 * 60 * 1000; // 30 minutes
-    let timer: NodeJS.Timeout;
+    let timer: ReturnType<typeof setTimeout>;
 
     const handleLogoutDueToInactivity = async () => {
       try {
         await fetch("/api/v1/auth/logout", { method: "POST" });
-      } catch (e) {
+      } catch {
         // ignore network error on logout call
       }
       setUser(null);
-      router.push("/admin/login?reason=inactivity");
+      router.replace(getAdminLoginUrl("inactivity"));
     };
 
     const resetInactivityTimer = () => {
@@ -83,11 +89,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         window.removeEventListener(event, resetInactivityTimer);
       });
     };
-  }, [isLoginPage, router]);
-
-  if (isLoginPage) {
-    return <div className="min-h-screen bg-gray-50 font-sans">{children}</div>;
-  }
+  }, [user, router]);
 
   if (loading) {
     return (
@@ -98,6 +100,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </div>
     );
+  }
+
+  if (!user) {
+    return null;
   }
 
   const navLinks = [

@@ -8,7 +8,8 @@
     "chooseMealKit": "Choose meal kit",
     "mobileCart": "Cart",
     "langLabel": "EN",
-    "langToggleAriaLabel": "Switch to Arabic"
+    "langToggleAriaLabel": "Switch to Arabic",
+    "adminDashboard": "Admin"
   },
   "home": {
     "heroTitle": "Meet the affordable meal kit",

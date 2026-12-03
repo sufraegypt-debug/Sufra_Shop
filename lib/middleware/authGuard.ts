@@ -1,7 +1,16 @@
 import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
 
-const JWT_SECRET = process.env.JWT_SECRET || "sufra-jwt-secret-key-phase1-dev";
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (secret && secret.trim().length > 0) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("CRITICAL_SECURITY_ERROR: JWT_SECRET environment variable must be configured in production.");
+  }
+  return "sufra-jwt-secret-key-phase1-dev";
+}
 
 export interface TokenPayload {
   userId: string;
@@ -11,13 +20,14 @@ export interface TokenPayload {
 
 export function signJwtToken(payload: TokenPayload): string {
   const expiresIn = payload.role === "ADMIN" ? "2h" : "7d";
-  return jwt.sign(payload, JWT_SECRET, { expiresIn });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn });
 }
 
 export function verifyJwtToken(token: string): TokenPayload | null {
+  const secret = getJwtSecret();
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
-  } catch (error) {
+    return jwt.verify(token, secret) as TokenPayload;
+  } catch {
     return null;
   }
 }

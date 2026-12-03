@@ -35,6 +35,7 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
     howItWorks: isRtl ? "إزاي بتشتغل" : "How it works",
     login: isRtl ? "تسجيل الدخول" : "Login",
     logout: isRtl ? "تسجيل الخروج" : "Log out",
+    adminDashboard: isRtl ? "لوحة التحكم" : "Admin",
     cart: isRtl ? "السلة" : "Cart",
     chooseMealKit: isRtl ? "اختار بوكسك" : "Choose meal kit",
     langLabel: isRtl ? "EN" : "AR",
@@ -266,6 +267,15 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
                     <p className="text-sm font-bold text-gray-900 truncate">{user.fullName}</p>
                     <p className="text-xs text-gray-500 truncate">{user.email}</p>
                   </div>
+                  {user.role === "ADMIN" && (
+                    <Link
+                      href="/admin"
+                      onClick={() => setDropdownOpen(false)}
+                      className="w-full px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 hover:text-[#E52829] transition-colors flex items-center gap-2 text-start border-b border-gray-100"
+                    >
+                      <span>{t.adminDashboard}</span>
+                    </Link>
+                  )}
                   <button
                     onClick={handleLogout}
                     className={`w-full px-4 py-2 text-sm font-medium text-[#E52829] hover:bg-red-50 transition-colors flex items-center gap-2 cursor-pointer text-start`}

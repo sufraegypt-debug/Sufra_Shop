@@ -8,7 +8,8 @@
     "chooseMealKit": "اختار بوكسك",
     "mobileCart": "السلة",
     "langLabel": "ع",
-    "langToggleAriaLabel": "Switch to English"
+    "langToggleAriaLabel": "Switch to English",
+    "adminDashboard": "لوحة التحكم"
   },
   "home": {
     "heroTitle": "بوكس الوجبات اللي يناسب ميزانيتك",

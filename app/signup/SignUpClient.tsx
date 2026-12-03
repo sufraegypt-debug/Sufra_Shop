@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 type Locale = "en" | "ar";
 
@@ -12,10 +12,20 @@ interface SignUpClientProps {
   dict?: Record<string, string>;
 }
 
-export default function SignUpClient({ locale = "en", dict }: SignUpClientProps) {
+function getSafeNextPath(nextParam: string | null): string | null {
+  if (!nextParam) return null;
+  if (!nextParam.startsWith("/") || nextParam.startsWith("//") || nextParam.startsWith("/\\")) {
+    return null;
+  }
+  return nextParam;
+}
+
+function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isRtl = locale === "ar";
-  const prefix = isRtl ? "/ar" : "";
+  const prefix = isRtl ? "/ar" : "/en";
+  const nextParam = getSafeNextPath(searchParams.get("next"));
 
   // Wizard Step: "FORM" -> "VERIFY_CODE"
   const [step, setStep] = useState<"FORM" | "VERIFY_CODE">("FORM");
@@ -65,12 +75,15 @@ export default function SignUpClient({ locale = "en", dict }: SignUpClientProps)
     if (typeof window !== "undefined") {
       localStorage.setItem("sufra_token", token);
       window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
+      window.dispatchEvent(new CustomEvent("sufra_cart_change"));
     }
+
+    const postAuthTarget = nextParam && !nextParam.startsWith("/admin") ? nextParam : prefix;
 
     if (isGoogle) {
       setSuccessMessage(`${isRtl ? "منور سفرة" : "Welcome to Sufra,"} ${user.fullName || user.email}!`);
       setTimeout(() => {
-        router.push(prefix || "/en");
+        router.push(postAuthTarget);
       }, 400);
     } else {
       // Transition to Email Verification Code Screen
@@ -164,8 +177,9 @@ export default function SignUpClient({ locale = "en", dict }: SignUpClientProps)
         setErrorMessage(data.message || "Invalid or expired verification code.");
       } else {
         setSuccessMessage("Email verified successfully! Welcome to Sufra.");
+        const postAuthTarget = nextParam && !nextParam.startsWith("/admin") ? nextParam : prefix;
         setTimeout(() => {
-          router.push(prefix || "/en");
+          router.push(postAuthTarget);
         }, 1000);
       }
     } catch (err: any) {
@@ -412,7 +426,7 @@ export default function SignUpClient({ locale = "en", dict }: SignUpClientProps)
               <div className="text-center pt-3">
                 <span className="text-xs text-gray-500">{isRtl ? "عندك حساب فعلا?" : "Already have an account?"} </span>
                 <Link
-                  href={`${prefix}/login`}
+                  href={`${prefix}/login${nextParam ? `?next=${encodeURIComponent(nextParam)}` : ""}`}
                   className="text-xs font-bold text-[#EC1C24] hover:underline"
                 >
                   {isRtl ? "سجّل دخول" : "Log in"}
@@ -472,5 +486,19 @@ export default function SignUpClient({ locale = "en", dict }: SignUpClientProps)
         </div>
       </div>
     </main>
+  );
+}
+
+export default function SignUpClient(props: SignUpClientProps) {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 my-12 flex items-center justify-center min-h-[420px]">
+          <div className="w-10 h-10 border-4 border-[#EC1C24] border-t-transparent rounded-full animate-spin" />
+        </main>
+      }
+    >
+      <SignUpFormInner {...props} />
+    </Suspense>
   );
 }

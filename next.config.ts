@@ -33,6 +33,15 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/admin/login",
+        destination: "/en/login?next=/admin",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     const rules: { source: string; destination: string }[] = [];
 
