@@ -89,13 +89,16 @@ export default function MenuPageClient({
     const chip = chipRefs.current[openFilter];
     const panel = panelRef.current;
     if (!chip || !panel) return;
-    const panelBox = panel.getBoundingClientRect();
+    const chipBox = chip.getBoundingClientRect();
+    const panelWidth = panel.offsetWidth;
     const margin = 12;
-    let shift = 0;
-    if (panelBox.left < margin) shift = margin - panelBox.left;
-    else if (panelBox.right > window.innerWidth - margin) shift = window.innerWidth - margin - panelBox.right;
-    if (shift !== 0) setPanelShift(Math.round(shift));
-  }, [openFilter]);
+    const base = isRtl ? chipBox.right - panelWidth : chipBox.left;
+    let target = base;
+    if (target < margin) target = margin;
+    else if (target + panelWidth > window.innerWidth - margin) target = window.innerWidth - margin - panelWidth;
+    const shift = Math.round(target - base);
+    if (shift !== 0) setPanelShift(shift);
+  }, [openFilter, isRtl]);
 
   useEffect(() => {
     if (!openFilter) return;
@@ -546,4 +549,5 @@ export default function MenuPageClient({
     </div>
   );
 }
+
 
