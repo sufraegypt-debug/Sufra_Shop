@@ -41,11 +41,11 @@ export default function HomeHero({ locale = "en", dict }: HomeHeroProps) {
         </div>
 
         {/* Image side — second child: right in LTR, left in RTL */}
-        <div className="w-full md:w-1/2 flex items-end justify-center relative self-stretch -mx-6 sm:-mx-10 md:mx-0 -mb-6 md:mb-0">
+        <div className="w-full md:w-1/2 flex items-end justify-center relative self-stretch -mb-6 md:mb-0">
           <Image
             src={Group228}
             alt={isRtl ? "صورة توضيحية" : "Background graphic"}
-            className="w-full md:w-[130%] max-w-none h-auto translate-y-[4.6%] z-0 pointer-events-none select-none"
+            className="w-[calc(100%+3rem)] sm:w-[calc(100%+5rem)] md:w-[130%] max-w-none h-auto translate-y-[4.6%] z-0 pointer-events-none select-none"
           />
         </div>
 
