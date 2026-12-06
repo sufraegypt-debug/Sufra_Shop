@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import defaultMealImg from "@/public/Meal.svg";
+import MenuCardImage from "@/app/_Components/MenuCardImage";
 import type { Locale } from "@/lib/i18n.shared";
 
 interface Product {
@@ -196,7 +196,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-16">
         {/* HERO BANNER */}
-        <section className="w-full bg-[#FFEF43] rounded-b-[36px] sm:rounded-b-[48px] relative overflow-hidden flex items-center justify-center min-h-[220px] sm:min-h-[280px] md:min-h-[340px] shadow-xs mb-8">
+        <section className="w-full bg-[#FFEB3B] rounded-b-[36px] sm:rounded-b-[48px] relative overflow-hidden flex items-center justify-center min-h-[220px] sm:min-h-[280px] md:min-h-[340px] shadow-xs mb-8">
           <div className="absolute inset-0 w-full h-full pointer-events-none">
             <Image src="/menue/pattern.svg" alt="Sufra Graphic Pattern" fill className="object-cover object-center" priority />
           </div>
@@ -295,7 +295,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
             <button onClick={clearAllFilters} className="text-[#ED1C24] font-bold text-sm underline hover:text-[#d0161d]">{t.clearFilters}</button>
           </div>
         ) : (
-          <section className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 mb-20">
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-20">
             {filteredProducts.map((item, index) => {
               const bgVariant = index % 2 === 0 ? "yellow" : "red";
               const badgeBg = index % 2 === 0 ? "red" : "yellow";
@@ -305,16 +305,15 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
               return (
                 <div key={item.id} className="bg-white border border-gray-200/90 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200 group">
                   <Link href={`${prefix}/products/${item.slug}`} className="block">
-                    <div className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3.5 transition-transform duration-300 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"}`}>
-                      {item.discountBadge && (
-                        <div className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"}`}>
-                          {item.discountBadge}
-                        </div>
-                      )}
-                      <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
-                        <Image src={item.imageUrl || defaultMealImg} alt={name} width={140} height={110} className="object-contain drop-shadow-sm" />
-                      </div>
-                    </div>
+                    <MenuCardImage
+                      imageUrl={item.imageUrl}
+                      altText={item.nameAr || item.name}
+                      placeholderName={name}
+                      bgVariant={bgVariant}
+                      badgeText={item.discountBadge}
+                      badgeVariant={badgeBg}
+                      priority={index < 2}
+                    />
                   </Link>
 
                   <div className="px-1 flex-1 flex flex-col justify-between">
@@ -322,7 +321,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
                       <Link href={`${prefix}/products/${item.slug}`}>
                         <h3 dir="auto" className="text-2xl font-extrabold text-gray-900 leading-tight mb-1 group-hover:text-[#ED1C24] transition-colors">{name}</h3>
                       </Link>
-                      <p dir="auto" className="text-xs text-gray-500 font-medium mb-3 line-clamp-1">{desc}</p>
+                      <p dir="auto" className="text-xs text-gray-500 font-medium mb-3 line-clamp-2">{desc}</p>
                     </div>
 
                     <div className="flex items-center justify-between pt-1">

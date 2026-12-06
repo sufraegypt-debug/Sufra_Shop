@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import defaultMealImg from "@/public/Meal.svg";
+import MenuCardImage from "@/app/_Components/MenuCardImage";
 import type { Locale } from "@/lib/i18n.shared";
 
 interface Product {
@@ -180,34 +179,19 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
             return (
               <div
                 key={item.id}
-                className="shrink-0 w-[260px] md:w-auto snap-start bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
+                className="shrink-0 w-[280px] md:w-auto snap-start bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
               >
                 <Link href={`${prefix}/products/${item.slug}`} className="block">
-                  <div
-                    className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-4 transition-transform duration-300 ${
-                      bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
-                    }`}
-                  >
-                    {/* Badge — always start-aligned (no dir flip), only shown if discount exists */}
-                    {item.discountBadge && (
-                      <div
-                        className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-semibold z-10 ${
-                          badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
-                        }`}
-                      >
-                        {item.discountBadge}
-                      </div>
-                    )}
-                    <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
-                      <Image
-                        src={item.imageUrl || defaultMealImg}
-                        alt={displayName(item)}
-                        width={140}
-                        height={110}
-                        className="object-contain max-h-full"
-                      />
-                    </div>
-                  </div>
+                  <MenuCardImage
+                    imageUrl={item.imageUrl}
+                    altText={item.nameAr || item.name}
+                    placeholderName={displayName(item)}
+                    bgVariant={bgVariant}
+                    badgeText={item.discountBadge}
+                    badgeVariant={badgeBg}
+                    priority={index < 2}
+                    sizes="(max-width: 768px) 280px, (max-width: 1024px) 50vw, 25vw"
+                  />
                 </Link>
 
                 <div className="px-1 flex-1 flex flex-col justify-between">

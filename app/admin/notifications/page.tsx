@@ -1,6 +1,17 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
+import { useAdmin } from "../_components/AdminProvider";
+import {
+  AdminCard,
+  CardsSkeleton,
+  EmptyState,
+  ErrorState,
+  StatusChip,
+  SummaryStrip,
+} from "../_components/AdminPrimitives";
+import { canManageMarketing } from "@/lib/admin/roles";
+import { Bell, Send, FileText, Plus, X } from "lucide-react";
 
 interface NotificationTemplate {
   id: string;
@@ -12,12 +23,16 @@ interface NotificationTemplate {
 }
 
 export default function AdminNotificationsPage() {
+  const { user, locale, t, pushToast } = useAdmin();
+  const isRtl = locale === "ar";
+  const canEdit = canManageMarketing(user.role);
+
   const [activeTab, setActiveTab] = useState<"CAMPAIGN" | "TEMPLATES">("CAMPAIGN");
   const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  // Campaign Form State
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [audienceType, setAudienceType] = useState<"ALL_ACTIVE_USERS" | "SEGMENT" | "SPECIFIC_USERS">("ALL_ACTIVE_USERS");
   const [specificUserIds, setSpecificUserIds] = useState("");
@@ -26,62 +41,52 @@ export default function AdminNotificationsPage() {
   const [sendMode, setSendMode] = useState<"NOW" | "SCHEDULED">("NOW");
   const [scheduledAt, setScheduledAt] = useState("");
 
-  // Template Form Modal
   const [editingTemplate, setEditingTemplate] = useState<Partial<NotificationTemplate> | null>(null);
 
-  // Status Alerts
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  const fetchTemplates = async () => {
+  const fetchTemplates = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      setErrorMsg(null);
       const res = await fetch("/api/v1/admin/notification-templates");
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setTemplates(json.data);
-        if (json.data.length > 0) {
-          const defaultTpl = json.data.find((t: NotificationTemplate) => !t.isSystem) || json.data[0];
-          setSelectedTemplateId(defaultTpl.id);
+        if (json.data.length > 0 && !selectedTemplateId) {
+          const def = json.data.find((tpl: NotificationTemplate) => !tpl.isSystem) || json.data[0];
+          setSelectedTemplateId(def.id);
         }
+      } else {
+        setError(json.message || t.common.loadError);
       }
-    } catch (err) {
-      setErrorMsg("Failed to load push notification templates.");
+    } catch {
+      setError(t.common.loadError);
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedTemplateId, t.common.loadError]);
 
   useEffect(() => {
-    fetchTemplates();
-  }, []);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void fetchTemplates();
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchTemplates]);
 
   const handleSendCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedTemplateId) return;
+    setSending(true);
     try {
-      setSending(true);
-      setErrorMsg(null);
-      setSuccessMsg(null);
-
-      if (!selectedTemplateId) {
-        throw new Error("Please select a push notification template.");
-      }
-
-      let audience: any = { type: audienceType };
+      const audience: Record<string, unknown> = { type: audienceType };
       if (audienceType === "SPECIFIC_USERS") {
-        const ids = specificUserIds
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-        if (ids.length === 0) {
-          throw new Error("Please enter at least one User ID for specific user targeting.");
-        }
-        audience.userIds = ids;
+        audience.userIds = specificUserIds.split(",").map((s) => s.trim()).filter(Boolean);
       } else if (audienceType === "SEGMENT") {
         audience.filters = {
-          isNewsletterSubscriber: filterNewsletter ? true : undefined,
-          hasOrdered: filterHasOrdered ? true : undefined,
+          isNewsletterSubscriber: filterNewsletter || undefined,
+          hasOrdered: filterHasOrdered || undefined,
         };
       }
 
@@ -94,15 +99,12 @@ export default function AdminNotificationsPage() {
           scheduledAt: sendMode === "SCHEDULED" ? scheduledAt || undefined : undefined,
         }),
       });
-
       const json = await res.json();
       if (json.success) {
-        setSuccessMsg(json.message || "Push campaign dispatched successfully!");
+        pushToast({ variant: "success", title: json.message || "Push dispatched" });
       } else {
-        setErrorMsg(json.message || "Failed to dispatch push campaign.");
+        pushToast({ variant: "error", title: json.message || "Dispatch failed" });
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || "Error sending push campaign.");
     } finally {
       setSending(false);
     }
@@ -110,444 +112,286 @@ export default function AdminNotificationsPage() {
 
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTemplate || !editingTemplate.key || !editingTemplate.title || !editingTemplate.body) return;
-
-    try {
-      setLoading(true);
-      setErrorMsg(null);
-      const res = await fetch("/api/v1/admin/notification-templates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editingTemplate),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setSuccessMsg("Template saved successfully.");
-        setEditingTemplate(null);
-        await fetchTemplates();
-      } else {
-        setErrorMsg(json.message || "Failed to save template.");
-      }
-    } catch (err: any) {
-      setErrorMsg("Error saving notification template.");
-    } finally {
-      setLoading(false);
+    if (!editingTemplate?.key || !editingTemplate?.title || !editingTemplate?.body) return;
+    const res = await fetch("/api/v1/admin/notification-templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        key: editingTemplate.key,
+        title: editingTemplate.title,
+        body: editingTemplate.body,
+      }),
+    });
+    const json = await res.json();
+    if (json.success) {
+      pushToast({ variant: "success", title: isRtl ? "تم حفظ القالب" : "Template saved" });
+      setEditingTemplate(null);
+      await fetchTemplates();
+    } else {
+      pushToast({ variant: "error", title: json.message || "Error" });
     }
   };
 
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
-
   return (
     <div className="space-y-6">
-      {/* Page Title & Navigation Tabs */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Web Push Alerts & Campaigns
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#111111]">
+            {t.nav.items.pushAlerts}
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
-            Dispatch instant or scheduled browser push notifications to customers.
+          <p className="text-sm text-[#6B6B6B] mt-0.5">
+            {isRtl
+              ? "إدارة وإرسال إشعارات المتصفح الفورية والمجدولة."
+              : "Send targeted web-push campaigns or manage notification templates."}
           </p>
         </div>
 
-        <div className="flex items-center space-x-2 bg-gray-100 p-1 rounded-xl">
+        <div className="flex gap-2">
           <button
+            type="button"
             onClick={() => setActiveTab("CAMPAIGN")}
-            className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-xs font-bold min-h-[42px] ${
               activeTab === "CAMPAIGN"
-                ? "bg-white text-gray-900 shadow-2xs"
-                : "text-gray-600 hover:text-gray-900"
+                ? "bg-[#ED1C24] text-white"
+                : "bg-white border border-[#E8E8E8]"
             }`}
           >
-            🚀 Push Composer
+            <Send size={14} strokeWidth={1.75} />
+            <span>{isRtl ? "إرسال حملة" : "Push Composer"}</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab("TEMPLATES")}
-            className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-xs font-bold min-h-[42px] ${
               activeTab === "TEMPLATES"
-                ? "bg-white text-gray-900 shadow-2xs"
-                : "text-gray-600 hover:text-gray-900"
+                ? "bg-[#ED1C24] text-white"
+                : "bg-white border border-[#E8E8E8]"
             }`}
           >
-            📝 Templates ({templates.length})
+            <FileText size={14} strokeWidth={1.75} />
+            <span>{isRtl ? `القوالب (${templates.length})` : `Templates (${templates.length})`}</span>
           </button>
         </div>
       </div>
 
-      {/* Global Alerts */}
-      {errorMsg && (
-        <div className="p-4 rounded-xl bg-red-50 border border-[#E52829] text-[#E52829] text-sm font-bold flex items-center justify-between">
-          <span>{errorMsg}</span>
-          <button onClick={() => setErrorMsg(null)}>✕</button>
-        </div>
-      )}
-      {successMsg && (
-        <div className="p-4 rounded-xl bg-green-50 border border-green-500 text-green-700 text-sm font-bold flex items-center justify-between">
-          <span>{successMsg}</span>
-          <button onClick={() => setSuccessMsg(null)}>✕</button>
-        </div>
-      )}
+      <SummaryStrip
+        items={[
+          { label: isRtl ? "إجمالي القوالب" : "Total Templates", value: templates.length },
+          {
+            label: isRtl ? "قوالب الحملات" : "Campaign Templates",
+            value: templates.filter((tpl) => !tpl.isSystem).length,
+          },
+        ]}
+      />
 
-      {/* Tab 1: Campaign Composer */}
-      {activeTab === "CAMPAIGN" && (
-        <div className="bg-white border border-gray-200 rounded-2xl p-6 sm:p-8 shadow-xs max-w-3xl space-y-6">
-          <h2 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3">
-            Compose Push Notification Blast
-          </h2>
-
-          <form onSubmit={handleSendCampaign} className="space-y-6">
-            {/* 1. Template Picker */}
+      {loading ? (
+        <CardsSkeleton count={2} />
+      ) : error ? (
+        <ErrorState message={error} retryLabel={t.common.retry} onRetry={fetchTemplates} />
+      ) : activeTab === "CAMPAIGN" ? (
+        <AdminCard className="max-w-2xl">
+          <form onSubmit={handleSendCampaign} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-gray-700 mb-2">
-                Select Notification Template
+              <label className="block text-xs font-semibold mb-1">
+                {isRtl ? "اختر قالب الإشعار *" : "Notification Template *"}
               </label>
               <select
                 value={selectedTemplateId}
                 onChange={(e) => setSelectedTemplateId(e.target.value)}
-                className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-sm text-gray-800 focus:outline-none focus:border-[#E52829]"
+                className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
               >
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.isSystem ? "⚙️ [System] " : "📣 [Campaign] "} {t.title} ({t.key})
+                {templates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.isSystem ? "[System] " : "[Campaign] "}
+                    {tpl.title} ({tpl.key})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Selected Template Preview Card */}
-            {selectedTemplate && (
-              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-xs space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-gray-500 uppercase tracking-wider">
-                    Notification Preview
-                  </span>
-                  {selectedTemplate.isSystem ? (
-                    <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                      System Transactional
-                    </span>
-                  ) : (
-                    <span className="bg-purple-100 text-purple-800 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                      Campaign Broadcast
-                    </span>
-                  )}
-                </div>
-                <p className="font-bold text-gray-900 text-sm pt-1">
-                  {selectedTemplate.title}
-                </p>
-                <p className="text-gray-600">
-                  {selectedTemplate.body}
-                </p>
+            <div>
+              <label className="block text-xs font-semibold mb-1">
+                {isRtl ? "الجمهور" : "Audience"}
+              </label>
+              <select
+                value={audienceType}
+                onChange={(e) =>
+                  setAudienceType(
+                    e.target.value as "ALL_ACTIVE_USERS" | "SEGMENT" | "SPECIFIC_USERS"
+                  )
+                }
+                className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
+              >
+                <option value="ALL_ACTIVE_USERS">{isRtl ? "كل المستخدمين النشطين" : "All Active Users"}</option>
+                <option value="SEGMENT">{isRtl ? "شريحة محددة" : "Segment Filters"}</option>
+                <option value="SPECIFIC_USERS">{isRtl ? "معرفات مستخدمين محددة" : "Specific User IDs"}</option>
+              </select>
+            </div>
+
+            {audienceType === "SEGMENT" && (
+              <div className="flex flex-wrap gap-4 text-xs font-semibold">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={filterNewsletter}
+                    onChange={(e) => setFilterNewsletter(e.target.checked)}
+                  />
+                  <span>Newsletter / Consented</span>
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={filterHasOrdered}
+                    onChange={(e) => setFilterHasOrdered(e.target.checked)}
+                  />
+                  <span>Has Placed Orders</span>
+                </label>
               </div>
             )}
 
-            {/* 2. Audience Selection */}
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-gray-700">
-                Target Audience
+            {audienceType === "SPECIFIC_USERS" && (
+              <input
+                type="text"
+                value={specificUserIds}
+                onChange={(e) => setSpecificUserIds(e.target.value)}
+                placeholder="user_id_1, user_id_2"
+                className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-sm"
+              />
+            )}
+
+            <div className="flex flex-wrap gap-4 text-xs font-semibold">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  checked={sendMode === "NOW"}
+                  onChange={() => setSendMode("NOW")}
+                />
+                <span>{isRtl ? "إرسال فوري" : "Send Immediately"}</span>
               </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label
-                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
-                    audienceType === "ALL_ACTIVE_USERS"
-                      ? "border-[#E52829] bg-red-50/50 text-[#E52829]"
-                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="audience"
-                    checked={audienceType === "ALL_ACTIVE_USERS"}
-                    onChange={() => setAudienceType("ALL_ACTIVE_USERS")}
-                    className="accent-[#E52829]"
-                  />
-                  <span>All Active Devices</span>
-                </label>
-
-                <label
-                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
-                    audienceType === "SEGMENT"
-                      ? "border-[#E52829] bg-red-50/50 text-[#E52829]"
-                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="audience"
-                    checked={audienceType === "SEGMENT"}
-                    onChange={() => setAudienceType("SEGMENT")}
-                    className="accent-[#E52829]"
-                  />
-                  <span>Filtered Segment</span>
-                </label>
-
-                <label
-                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
-                    audienceType === "SPECIFIC_USERS"
-                      ? "border-[#E52829] bg-red-50/50 text-[#E52829]"
-                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="audience"
-                    checked={audienceType === "SPECIFIC_USERS"}
-                    onChange={() => setAudienceType("SPECIFIC_USERS")}
-                    className="accent-[#E52829]"
-                  />
-                  <span>Specific User IDs</span>
-                </label>
-              </div>
-
-              {/* Segment Filters */}
-              {audienceType === "SEGMENT" && (
-                <div className="bg-gray-50 p-4 rounded-xl space-y-2 border border-gray-200 text-xs font-medium">
-                  <label className="flex items-center space-x-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filterNewsletter}
-                      onChange={(e) => setFilterNewsletter(e.target.checked)}
-                      className="rounded text-[#E52829]"
-                    />
-                    <span>Subscribed to Newsletter</span>
-                  </label>
-                  <label className="flex items-center space-x-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filterHasOrdered}
-                      onChange={(e) => setFilterHasOrdered(e.target.checked)}
-                      className="rounded text-[#E52829]"
-                    />
-                    <span>Has placed at least 1 order</span>
-                  </label>
-                </div>
-              )}
-
-              {/* Specific User IDs Input */}
-              {audienceType === "SPECIFIC_USERS" && (
-                <div>
-                  <input
-                    type="text"
-                    placeholder="Comma-separated User IDs (e.g. user_123, user_456)..."
-                    value={specificUserIds}
-                    onChange={(e) => setSpecificUserIds(e.target.value)}
-                    className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#E52829]"
-                  />
-                </div>
-              )}
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  checked={sendMode === "SCHEDULED"}
+                  onChange={() => setSendMode("SCHEDULED")}
+                />
+                <span>{isRtl ? "جدولة لوقت لاحق" : "Schedule for Later"}</span>
+              </label>
             </div>
 
-            {/* 3. Dispatch Mode Selection */}
-            <div className="space-y-3">
-              <label className="block text-xs font-bold text-gray-700">
-                Dispatch Mode
-              </label>
+            {sendMode === "SCHEDULED" && (
+              <input
+                type="datetime-local"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-sm"
+              />
+            )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <label
-                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
-                    sendMode === "NOW"
-                      ? "border-green-600 bg-green-50 text-green-700"
-                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="sendMode"
-                    checked={sendMode === "NOW"}
-                    onChange={() => {
-                      setSendMode("NOW");
-                      setScheduledAt("");
-                    }}
-                    className="accent-green-600"
-                  />
-                  <span>⚡ Send Immediately (فوراً الآن)</span>
-                </label>
-
-                <label
-                  className={`p-3 rounded-xl border flex items-center space-x-2 cursor-pointer text-xs font-bold transition-all ${
-                    sendMode === "SCHEDULED"
-                      ? "border-[#E52829] bg-red-50/50 text-[#E52829]"
-                      : "border-gray-200 text-gray-700 hover:bg-gray-50"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="sendMode"
-                    checked={sendMode === "SCHEDULED"}
-                    onChange={() => setSendMode("SCHEDULED")}
-                    className="accent-[#E52829]"
-                  />
-                  <span>📅 Schedule for Later (جدولة)</span>
-                </label>
-              </div>
-
-              {sendMode === "SCHEDULED" && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                    Select Future Date & Time
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={scheduledAt}
-                    onChange={(e) => setScheduledAt(e.target.value)}
-                    className="w-full bg-white border border-gray-300 rounded-xl px-4 py-3 text-xs text-gray-800 focus:outline-none focus:border-[#E52829]"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Dispatch Button */}
-            <button
-              type="submit"
-              disabled={sending}
-              className="w-full bg-[#E52829] hover:bg-red-700 text-white font-extrabold py-3.5 px-6 rounded-xl shadow-md transition-all text-sm cursor-pointer disabled:opacity-50"
-            >
-              {sending
-                ? "Dispatching Push Campaign..."
-                : sendMode === "SCHEDULED"
-                ? "📅 Schedule Push Campaign"
-                : "⚡ Send Push Notification Now"}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Tab 2: Templates Management */}
-      {activeTab === "TEMPLATES" && (
-        <div className="space-y-6">
-          <div className="flex justify-end">
-            <button
-              onClick={() =>
-                setEditingTemplate({
-                  key: "",
-                  title: "",
-                  body: "",
-                  isSystem: false,
-                })
-              }
-              className="bg-[#E52829] hover:bg-red-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-xs transition-colors"
-            >
-              + Create Template
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {templates.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs flex flex-col justify-between space-y-4"
+            {canEdit && (
+              <button
+                type="submit"
+                disabled={sending || !selectedTemplateId}
+                className="px-5 py-2.5 bg-[#ED1C24] hover:bg-[#D3161D] text-white text-sm font-semibold rounded-[10px] min-h-[44px] disabled:opacity-40"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-xs font-extrabold text-gray-900 bg-gray-100 px-2 py-1 rounded">
-                      {tpl.key}
-                    </span>
-                    {tpl.isSystem ? (
-                      <span className="bg-blue-100 text-blue-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
-                        System Transactional
-                      </span>
-                    ) : (
-                      <span className="bg-purple-100 text-purple-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
-                        Campaign
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="font-bold text-gray-900 text-base">{tpl.title}</h3>
-                  <p className="text-xs text-gray-600 mt-1">{tpl.body}</p>
-                </div>
+                {sending
+                  ? "..."
+                  : sendMode === "SCHEDULED"
+                  ? isRtl
+                    ? "جدولة الإشعار"
+                    : "Schedule Push Campaign"
+                  : isRtl
+                  ? "إرسال الإشعار الآن"
+                  : "Send Push Notification Now"}
+              </button>
+            )}
+          </form>
+        </AdminCard>
+      ) : (
+        <div className="space-y-4">
+          {canEdit && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setEditingTemplate({ key: "", title: "", body: "" })}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#ED1C24] text-white rounded-[10px] text-xs font-semibold"
+              >
+                <Plus size={15} strokeWidth={1.75} />
+                <span>{isRtl ? "قالب إشعار جديد" : "New Push Template"}</span>
+              </button>
+            </div>
+          )}
 
-                <div className="flex justify-end pt-2 border-t border-gray-100">
-                  <button
-                    onClick={() => setEditingTemplate(tpl)}
-                    className="text-xs font-bold text-[#E52829] hover:underline"
-                  >
-                    Edit Template
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          {templates.length === 0 ? (
+            <EmptyState icon={<Bell size={20} strokeWidth={1.75} />} title={t.common.noData} />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {templates.map((tpl) => (
+                <AdminCard key={tpl.id} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#111111]">{tpl.title}</h3>
+                    <StatusChip
+                      label={tpl.isSystem ? "SYSTEM" : "CAMPAIGN"}
+                      tone={tpl.isSystem ? "neutral" : "active"}
+                    />
+                  </div>
+                  <p className="text-xs text-[#6B6B6B]">{tpl.body}</p>
+                  <p className="text-[11px] text-[#6B6B6B]" dir="ltr">
+                    {tpl.key}
+                  </p>
+                </AdminCard>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Template Edit Modal */}
       {editingTemplate && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl p-6 sm:p-8 max-w-lg w-full space-y-5 shadow-xl">
-            <h3 className="text-lg font-bold text-gray-900 border-b pb-3">
-              {editingTemplate.id ? "Edit Template" : "New Push Template"}
-            </h3>
-
-            <form onSubmit={handleSaveTemplate} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Unique Key</label>
-                <input
-                  type="text"
-                  placeholder="e.g. SUMMER_PROMO"
-                  value={editingTemplate.key || ""}
-                  disabled={!!editingTemplate.id}
-                  onChange={(e) =>
-                    setEditingTemplate({ ...editingTemplate, key: e.target.value.toUpperCase() })
-                  }
-                  className="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs font-mono text-gray-800 focus:outline-none focus:border-[#E52829]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Title (Headline)</label>
-                <input
-                  type="text"
-                  placeholder="Notification title..."
-                  value={editingTemplate.title || ""}
-                  onChange={(e) =>
-                    setEditingTemplate({ ...editingTemplate, title: e.target.value })
-                  }
-                  className="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#E52829]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Body Text</label>
-                <textarea
-                  rows={3}
-                  placeholder="Notification body... supports {{variable}} placeholders"
-                  value={editingTemplate.body || ""}
-                  onChange={(e) =>
-                    setEditingTemplate({ ...editingTemplate, body: e.target.value })
-                  }
-                  className="w-full bg-white border border-gray-300 rounded-xl px-4 py-2.5 text-xs text-gray-800 focus:outline-none focus:border-[#E52829]"
-                />
-              </div>
-
-              <div className="flex items-center space-x-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="isSystem"
-                  checked={editingTemplate.isSystem || false}
-                  onChange={(e) =>
-                    setEditingTemplate({ ...editingTemplate, isSystem: e.target.checked })
-                  }
-                  className="rounded text-[#E52829]"
-                />
-                <label htmlFor="isSystem" className="text-xs font-bold text-gray-700">
-                  System Transactional Template
-                </label>
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white border border-[#E8E8E8] rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-3">
+              <h3 className="text-base font-bold">{isRtl ? "قالب جديد" : "New Push Template"}</h3>
+              <button type="button" onClick={() => setEditingTemplate(null)}>
+                <X size={18} strokeWidth={1.75} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveTemplate} className="space-y-3">
+              <input
+                type="text"
+                required
+                placeholder="KEY_NAME"
+                value={editingTemplate.key || ""}
+                onChange={(e) => setEditingTemplate({ ...editingTemplate, key: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-sm"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Notification Title"
+                value={editingTemplate.title || ""}
+                onChange={(e) => setEditingTemplate({ ...editingTemplate, title: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-sm"
+              />
+              <textarea
+                rows={3}
+                required
+                placeholder="Body text..."
+                value={editingTemplate.body || ""}
+                onChange={(e) => setEditingTemplate({ ...editingTemplate, body: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-sm"
+              />
+              <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingTemplate(null)}
-                  className="px-4 py-2 text-xs font-bold text-gray-600 hover:text-gray-900"
+                  className="px-4 py-2 border border-[#E8E8E8] rounded-[10px] text-xs font-semibold"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 bg-[#E52829] text-white text-xs font-extrabold rounded-xl hover:bg-red-700 shadow-xs"
+                  className="px-4 py-2 bg-[#ED1C24] text-white rounded-[10px] text-xs font-semibold"
                 >
-                  Save Template
+                  {t.common.save}
                 </button>
               </div>
             </form>

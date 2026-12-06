@@ -1,22 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import defaultMealImg from "@/public/Meal.svg";
 import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
+import IngredientSlider, { type SliderIngredient } from "@/app/_Components/IngredientSlider";
 import { ORDERS_ENABLED } from "@/lib/config/features";
 
-interface IngredientItem {
-  id: string;
-  name: string;
+interface IngredientItem extends SliderIngredient {
   imageUrl?: string;
   quantity: number;
-  unit: string;
   isRequired: boolean;
   shelfLifeDays?: number;
-  stockQuantity?: number;
 }
 
 interface ProductDetail {
@@ -69,8 +66,13 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
   const [buyingNow, setBuyingNow] = useState<boolean>(false);
   const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(false);
 
-  // Dynamic customization state: map of ingredientId -> removed boolean
-  const [removedIngredientIds, setRemovedIngredientIds] = useState<Record<string, boolean>>({});
+  // Interactive ingredient slider quantities & debounced server price state
+  const [ingredientQuantities, setIngredientQuantities] = useState<Record<string, number>>({});
+  const [serverPriceEgp, setServerPriceEgp] = useState<number | null>(null);
+  const [serverPreDiscountEgp, setServerPreDiscountEgp] = useState<number | null>(null);
+  const [pricingLoading, setPricingLoading] = useState<boolean>(false);
+  const priceDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [addedCombo, setAddedCombo] = useState<boolean>(false);
   const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
   const [comingSoonOpen, setComingSoonOpen] = useState<boolean>(false);
@@ -80,23 +82,30 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
     async function fetchData() {
       setLoading(true);
       try {
-        // Fetch Product Details
         const res = await fetch(`/api/v1/products/${slug}`);
         const json = await res.json();
 
         if (json.success && json.data) {
           setProduct(json.data);
+          const initMap: Record<string, number> = {};
+          for (const ing of json.data.ingredients || []) {
+            initMap[ing.id] = Number(ing.defaultQuantity ?? ing.quantity ?? 1);
+          }
+          setIngredientQuantities(initMap);
+          setServerPriceEgp(json.data.discountedPrice ?? json.data.basePrice);
+          setServerPreDiscountEgp(json.data.basePrice);
         } else {
           setProduct(null);
         }
 
-        // Fetch Product Recommendations ("For you" section)
         const recRes = await fetch("/api/v1/products?featured=true");
         const recJson = await recRes.json();
         if (recJson.success && Array.isArray(recJson.data)) {
-          setRecommendations(recJson.data.filter((p: any) => p.slug !== slug).slice(0, 4));
+          setRecommendations(
+            recJson.data.filter((p: ProductDetail) => p.slug !== slug).slice(0, 4)
+          );
         }
-      } catch (err) {
+      } catch {
         setProduct(null);
       } finally {
         setLoading(false);
@@ -108,11 +117,50 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
     }
   }, [slug]);
 
-  // Dynamic price calculations
-  const basePrice = product ? product.discountedPrice : 0;
-  const originalPrice = product ? product.basePrice : 0;
+  // 100ms debounced server price recomputation whenever sliders change
+  useEffect(() => {
+    if (!product?.id || Object.keys(ingredientQuantities).length === 0) return;
+    if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
+
+    priceDebounceRef.current = setTimeout(async () => {
+      setPricingLoading(true);
+      try {
+        const res = await fetch("/api/v1/pricing/calculate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            productId: product.id,
+            quantities: ingredientQuantities,
+          }),
+        });
+        const json = await res.json();
+        if (json.success && json.data) {
+          setServerPriceEgp(json.data.displayEgp);
+          setServerPreDiscountEgp(json.data.preDiscountDisplayEgp);
+        }
+      } catch {
+        // Keep last valid server price on transient network hiccup
+      } finally {
+        setPricingLoading(false);
+      }
+    }, 100);
+
+    return () => {
+      if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
+    };
+  }, [product?.id, ingredientQuantities]);
+
+  const basePrice = serverPriceEgp ?? (product ? product.discountedPrice : 0);
+  const originalPrice = serverPreDiscountEgp ?? (product ? product.basePrice : 0);
   const comboAddonPrice = addedCombo ? 15 : 0;
   const currentPrice = basePrice + comboAddonPrice;
+
+  const handleSliderChange = (ingredientId: string, nextVal: number) => {
+    setIngredientQuantities((prev) => ({
+      ...prev,
+      [ingredientId]: nextVal,
+    }));
+  };
 
   // Recipe Video Sanitation & Safe Embedding
   const rawVideoId = product?.recipe?.videoId;
@@ -122,14 +170,6 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
     rawVideoId &&
     typeof rawVideoId === "string" &&
     /^[a-zA-Z0-9_-]+$/.test(rawVideoId);
-
-  // Toggle ingredient removal
-  const toggleIngredientRemoval = (id: string) => {
-    setRemovedIngredientIds((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
-  };
 
   // Add to Cart handler via backend API
   async function handleAddToCart(productIdToAdd?: string, itemNameOverride?: string): Promise<boolean> {
@@ -142,24 +182,11 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       return false;
     }
 
-    // Build dynamic customization payload from product ingredients
-    const customizationData: Array<{ id: string; name: string; active?: boolean; priceModifier?: number }> = [];
-    if (!productIdToAdd && product?.ingredients) {
-      product.ingredients.forEach((ing) => {
-        const isRemoved = !!removedIngredientIds[ing.id];
-        customizationData.push({
-          id: ing.id,
-          name: `${ing.name} (${ing.quantity} ${ing.unit})`,
-          active: !isRemoved,
-        });
-      });
-    }
-
+    const customizationData: Array<{ id: string; name: string; active?: boolean }> = [];
     if (!productIdToAdd && addedCombo) {
       customizationData.push({
         id: "opt-vcola",
         name: "V-Cola Can (330ml)",
-        priceModifier: 15,
         active: true,
       });
     }
@@ -178,6 +205,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
           productId: targetId,
           quantity: 1,
           customizationData,
+          ...(productIdToAdd ? {} : { ingredientQuantities }),
         }),
       });
 
@@ -315,7 +343,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
           }
           setTouchStartX(null);
         }}
-        className="w-full bg-[#FFEF43] rounded-b-[40px] border-t-0 pt-8 pb-6 px-6 sm:px-12 relative flex flex-col items-center justify-between mb-8 overflow-hidden min-h-[360px] sm:min-h-[440px] select-none"
+        className="w-full bg-[#FFEB3B] rounded-b-[40px] border-t-0 pt-8 pb-6 px-6 sm:px-12 relative flex flex-col items-center justify-between mb-8 overflow-hidden min-h-[360px] sm:min-h-[440px] select-none"
       >
         {/* Navigation Arrows for Carousel */}
         {allImages.length > 1 && (
@@ -376,12 +404,17 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
               : product.shortDescription || product.description || (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.")}
           </p>
 
-          <div className={`flex items-baseline space-x-3 ${isRtl ? "flex-row-reverse" : ""}`}>
-            <span className="text-2xl sm:text-3xl font-medium text-[#111111] tracking-tight" dir="ltr">
-              {currentPrice} {isRtl ? "جنيه" : "EGP"}
+          <div className={`flex items-baseline gap-3 ${isRtl ? "flex-row-reverse justify-end" : ""}`}>
+            <span
+              className={`inline-block min-w-[10ch] text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight tabular-nums transition-opacity ${
+                pricingLoading ? "opacity-55" : "opacity-100"
+              }`}
+              dir="ltr"
+            >
+              {currentPrice} {isRtl ? "ج.م" : "EGP"}
             </span>
             {originalPrice > currentPrice && (
-              <span className="text-lg sm:text-xl font-medium text-[#ED1C24] line-through">
+              <span className="text-lg sm:text-xl font-medium text-[#ED1C24] line-through tabular-nums" dir="ltr">
                 {originalPrice}
               </span>
             )}
@@ -414,62 +447,70 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
             {isRtl ? "خصّصها" : "Customize it"}
           </h2>
 
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-6 mb-8 max-w-4xl pb-4 sm:pb-0 sm:grid sm:grid-cols-3 md:grid-cols-4 scrollbar-none">
+          <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 sm:gap-6 mb-8 max-w-4xl pb-4 sm:pb-0 sm:grid sm:grid-cols-3 md:grid-cols-4 scrollbar-none carousel-scroll">
             {product.ingredients.map((ing, idx) => {
-              const isRemoved = !!removedIngredientIds[ing.id];
-              const bgVariant = idx % 2 === 0 ? "bg-[#FFEF43]" : "bg-[#ED1C24]";
+              const bgVariant = idx % 2 === 0 ? "bg-[#FFEB3B]" : "bg-[#ED1C24]";
               const textColor = idx % 2 === 0 ? "text-black" : "text-white";
+              const arabicName = ing.nameAr && ing.nameAr.trim() ? ing.nameAr.trim() : null;
+              const currentQty =
+                ingredientQuantities[ing.id] ?? ing.defaultQuantity ?? ing.quantity;
+              const isOut = ing.isActive === false || Number(ing.stockQuantity ?? 0) <= 0;
 
               return (
                 <div
                   key={ing.id}
-                  className={`shrink-0 w-[200px] sm:w-auto snap-start bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${isRemoved ? "opacity-40" : ""
-                    }`}
+                  className={`shrink-0 w-[200px] sm:w-auto snap-start bg-white border border-gray-200/90 rounded-2xl p-2.5 flex flex-col justify-between shadow-xs transition-all ${
+                    isOut ? "opacity-40" : ""
+                  }`}
                 >
-                  <div
-                    className={`relative w-full h-40 sm:h-44 rounded-xl flex items-center justify-center overflow-hidden ${bgVariant}`}
-                  >
-                    {!ing.isRequired && (
-                      <button
-                        onClick={() => toggleIngredientRemoval(ing.id)}
-                        className="absolute top-2.5 end-2.5 w-6 h-6 rounded-md bg-white text-[#ED1C24] font-bold flex items-center justify-center text-xs shadow-xs z-10 hover:bg-gray-50 cursor-pointer"
-                        title={
-                          isRemoved
-                            ? isRtl ? "رجّع المكون" : "Restore Ingredient"
-                            : isRtl ? "شيل المكون" : "Remove Ingredient"
-                        }
-                      >
-                        {isRemoved ? "✓" : "✕"}
-                      </button>
-                    )}
-                    <div className="relative w-full h-full p-2 flex items-center justify-center">
-                      {ing.imageUrl ? (
-                        <Image
-                          src={ing.imageUrl}
-                          alt={ing.name}
-                          fill
-                          sizes="(max-width: 640px) 100vw, 250px"
-                          className="object-contain p-2"
-                        />
-                      ) : (
-                        <span className={`text-xl font-extrabold ${textColor} text-center px-2`}>
-                          {ing.name}
-                        </span>
+                  <div>
+                    <div
+                      className={`relative w-full h-40 sm:h-44 rounded-xl flex items-center justify-center overflow-hidden ${bgVariant}`}
+                    >
+                      <div className="relative w-full h-full p-2 flex items-center justify-center">
+                        {ing.imageUrl ? (
+                          <Image
+                            src={ing.imageUrl}
+                            alt={arabicName || ing.name}
+                            fill
+                            sizes="(max-width: 640px) 200px, 250px"
+                            className="object-contain p-2"
+                          />
+                        ) : (
+                          <span className={`text-xl font-extrabold ${textColor} text-center px-2`}>
+                            {arabicName || ing.name}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="px-1 text-start mt-2">
+                      {arabicName && (
+                        <p dir="rtl" className="text-sm font-bold text-[#111111] leading-tight">
+                          {arabicName}
+                        </p>
                       )}
+                      <p
+                        dir="ltr"
+                        className={`${
+                          arabicName
+                            ? "text-xs font-medium text-[#6B6B6B] mt-0.5 text-start"
+                            : "text-sm font-bold text-[#111111]"
+                        } leading-tight`}
+                      >
+                        {ing.name}
+                      </p>
                     </div>
                   </div>
-                  <div className="px-1 text-start mt-2">
-                    <p className="text-sm font-bold text-[#111111] leading-tight mb-0.5">
-                      {ing.name}
-                    </p>
-                    <p className="text-xs text-[#494949] font-medium">
-                      {isRtl ? "الكمية:" : "Amount:"} {ing.quantity} {ing.unit}
-                    </p>
-                    {ing.isRequired && (
-                      <span className="text-[10px] font-bold text-gray-400 block mt-0.5">
-                        {dict?.required ?? (isRtl ? "أساسي" : "Required")}
-                      </span>
-                    )}
+
+                  <div className="px-1 mt-1">
+                    <IngredientSlider
+                      compact
+                      ingredient={ing}
+                      value={currentQty}
+                      onChange={handleSliderChange}
+                      locale={locale === "ar" ? "ar" : "en"}
+                    />
                   </div>
                 </div>
               );
@@ -545,7 +586,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
               {isValidVideoId && (
                 <button
                   onClick={() => setIsPlayingVideo(true)}
-                  className="absolute z-10 w-16 h-16 bg-[#FFEF43] hover:bg-[#FFEF43] rounded-full flex items-center justify-center shadow-md cursor-pointer hover:scale-105 transition-transform"
+                  className="absolute z-10 w-16 h-16 bg-[#FFEB3B] hover:bg-[#FFEB3B] rounded-full flex items-center justify-center shadow-md cursor-pointer hover:scale-105 transition-transform"
                   aria-label="Play recipe video"
                 >
                   <Image src="/details/play.svg" alt="Play Recipe Video" width={40} height={40} />
@@ -572,7 +613,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                     ]
             ).map((stepText, idx) => (
               <div key={idx} className="flex items-center gap-4">
-                <span className="w-10 h-10 rounded-full bg-[#FFEF43] text-black font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
+                <span className="w-10 h-10 rounded-full bg-[#FFEB3B] text-black font-black text-lg flex items-center justify-center shrink-0 shadow-xs">
                   {idx + 1}
                 </span>
                 <p className="text-sm font-semibold text-gray-800">{stepText}</p>
@@ -601,12 +642,12 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
                 >
                   <Link href={`${prefix}/products/${item.slug}`} className="block">
                     <div
-                      className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
+                      className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3 ${bgVariant === "yellow" ? "bg-[#FFEB3B]" : "bg-[#ED1C24]"
                         }`}
                     >
                       {item.discountBadge && (
                         <div
-                          className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
+                          className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEB3B] text-black" : "bg-[#ED1C24] text-white"
                             }`}
                         >
                           {item.discountBadge}

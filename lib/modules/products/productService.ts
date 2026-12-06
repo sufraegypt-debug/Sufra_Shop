@@ -66,7 +66,11 @@ export function optimizeCloudinaryUrl(url?: string | null, width = 600): string 
 }
 
 async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
-  const where: Prisma.ProductWhereInput = { isActive: true };
+  const where: Prisma.ProductWhereInput = {
+    isActive: true,
+    status: "ACTIVE",
+    visibility: "VISIBLE",
+  };
 
   if (options.isFeatured !== undefined) {
     where.isFeatured = options.isFeatured;
@@ -79,6 +83,7 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
   if (options.search) {
     where.OR = [
       { name: { contains: options.search, mode: "insensitive" } },
+      { nameAr: { contains: options.search, mode: "insensitive" } },
       { description: { contains: options.search, mode: "insensitive" } },
     ];
   }
@@ -87,9 +92,13 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
     where,
     include: {
       category: {
-        select: { id: true, name: true, slug: true },
+        select: { id: true, name: true, nameAr: true, slug: true },
+      },
+      images: {
+        orderBy: { displayOrder: "asc" },
       },
       ingredients: {
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
         include: { ingredient: true },
       },
       customizationGroups: {
@@ -104,16 +113,21 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
   });
 
   return products.map((product) => {
+    const baseEgp =
+      product.basePricePiasters > 0
+        ? product.basePricePiasters / 100
+        : Number(product.basePrice);
     const priceInfo = calculateProductPrices(
-      product.basePrice,
+      baseEgp,
       product.discountType,
       product.discountValue
     );
 
-    // Compute ingredient stock availability
     let isOutOfStock = false;
     for (const item of product.ingredients) {
-      if (item.isRequired && Number(item.ingredient.stockQuantity) < Number(item.quantity)) {
+      const defQty = Number(item.defaultQuantity ?? item.quantity);
+      const minQty = Number(item.minQuantity ?? 0);
+      if (item.isRequired && minQty > 0 && Number(item.ingredient.stockQuantity) < defQty) {
         isOutOfStock = true;
         break;
       }
@@ -125,22 +139,34 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
       product.shortDescription,
       product.description
     );
+    const primaryImage = product.images.find((i) => i.isPrimary) || product.images[0] || null;
+    const rawImg = primaryImage?.imageUrl || product.imageUrl;
 
     return {
       id: product.id,
-      name: product.name,
-      nameAr: arCopy.nameAr,
-      slug: product.slug,
-      description: product.description,
-      descriptionAr: arCopy.descriptionAr,
-      shortDescription: product.shortDescription,
-      shortDescriptionAr: arCopy.shortDescriptionAr,
+      name: product.nameEn || product.name,
+      nameAr: product.nameAr || arCopy.nameAr,
+      slug: product.slugEn || product.slug,
+      slugAr: product.slugAr || null,
+      description: product.longDescEn || product.description,
+      descriptionAr: product.longDescAr || arCopy.descriptionAr,
+      shortDescription: product.shortDescEn || product.shortDescription,
+      shortDescriptionAr: product.shortDescAr || arCopy.shortDescriptionAr,
       basePrice: priceInfo.basePrice,
+      basePricePiasters:
+        product.basePricePiasters > 0
+          ? product.basePricePiasters
+          : Math.round(Number(product.basePrice) * 100),
       discountType: product.discountType,
       discountValue: Number(product.discountValue),
       discountedPrice: priceInfo.discountedPrice,
       discountBadge: priceInfo.discountBadge,
-      imageUrl: optimizeCloudinaryUrl(product.imageUrl, 600),
+      imageUrl: optimizeCloudinaryUrl(rawImg, 800),
+      rawImageUrl: rawImg,
+      imageAltAr: primaryImage?.altAr || product.nameAr || arCopy.nameAr,
+      imageAltEn: primaryImage?.altEn || product.nameEn || product.name,
+      imageWidth: primaryImage?.width || 800,
+      imageHeight: primaryImage?.height || 600,
       prepTime: product.prepTime,
       servingsDefault: product.servingsDefault,
       isFeatured: product.isFeatured,
@@ -148,18 +174,28 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
       category: product.category
         ? {
             ...product.category,
-            nameAr: getCategoryArabicName(product.category.slug, product.category.name),
+            nameAr:
+              product.category.nameAr ||
+              getCategoryArabicName(product.category.slug, product.category.name),
           }
         : product.category,
       ingredients: product.ingredients.map((pi) => ({
         id: pi.ingredient.id,
-        name: pi.ingredient.name,
+        name: pi.ingredient.nameEn || pi.ingredient.name,
+        nameAr: pi.ingredient.nameAr || pi.ingredient.name,
         imageUrl: optimizeCloudinaryUrl(pi.ingredient.imageUrl, 300),
         quantity: Number(pi.quantity),
-        unit: pi.unit,
+        defaultQuantity: Number(pi.defaultQuantity ?? pi.quantity),
+        minQuantity: Number(pi.minQuantity ?? 0),
+        maxQuantity: Number(pi.maxQuantity ?? pi.quantity),
+        step: Number(pi.step ?? 1),
+        unitPricePiasters: pi.ingredient.unitPricePiasters,
+        unit: pi.ingredient.unitLabelEn || pi.unit,
+        unitLabelAr: pi.ingredient.unitLabelAr || pi.unit,
         isRequired: pi.isRequired,
         shelfLifeDays: pi.ingredient.shelfLifeDays,
         stockQuantity: Number(pi.ingredient.stockQuantity),
+        isActive: pi.ingredient.isActive,
       })),
       customizationGroups: product.customizationGroups.map((cg) => ({
         id: cg.group.id,
@@ -210,13 +246,17 @@ export async function getProducts(options: ProductFilterOptions = {}) {
 export async function getProductByIdOrSlug(identifier: string) {
   const product = await prisma.product.findFirst({
     where: {
-      OR: [{ id: identifier }, { slug: identifier }],
+      OR: [{ id: identifier }, { slug: identifier }, { slugAr: identifier }],
       isActive: true,
+      status: "ACTIVE",
     },
     include: {
-      category: { select: { id: true, name: true, slug: true } },
+      category: { select: { id: true, name: true, nameAr: true, slug: true } },
       images: { orderBy: { displayOrder: "asc" } },
-      ingredients: { include: { ingredient: true } },
+      ingredients: {
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+        include: { ingredient: true },
+      },
       customizationGroups: {
         include: {
           group: { include: { options: true } },
@@ -227,15 +267,21 @@ export async function getProductByIdOrSlug(identifier: string) {
 
   if (!product) return null;
 
+  const baseEgp =
+    product.basePricePiasters > 0
+      ? product.basePricePiasters / 100
+      : Number(product.basePrice);
   const priceInfo = calculateProductPrices(
-    product.basePrice,
+    baseEgp,
     product.discountType,
     product.discountValue
   );
 
   let isOutOfStock = false;
   for (const item of product.ingredients) {
-    if (item.isRequired && Number(item.ingredient.stockQuantity) < Number(item.quantity)) {
+    const defQty = Number(item.defaultQuantity ?? item.quantity);
+    const minQty = Number(item.minQuantity ?? 0);
+    if (item.isRequired && minQty > 0 && Number(item.ingredient.stockQuantity) < defQty) {
       isOutOfStock = true;
       break;
     }
@@ -250,22 +296,30 @@ export async function getProductByIdOrSlug(identifier: string) {
 
   return {
     id: product.id,
-    name: product.name,
-    nameAr: arCopy.nameAr,
-    slug: product.slug,
-    description: product.description,
-    descriptionAr: arCopy.descriptionAr,
-    shortDescription: product.shortDescription,
-    shortDescriptionAr: arCopy.shortDescriptionAr,
+    name: product.nameEn || product.name,
+    nameAr: product.nameAr || arCopy.nameAr,
+    slug: product.slugEn || product.slug,
+    slugAr: product.slugAr || null,
+    description: product.longDescEn || product.description,
+    descriptionAr: product.longDescAr || arCopy.descriptionAr,
+    shortDescription: product.shortDescEn || product.shortDescription,
+    shortDescriptionAr: product.shortDescAr || arCopy.shortDescriptionAr,
     basePrice: priceInfo.basePrice,
+    basePricePiasters:
+      product.basePricePiasters > 0
+        ? product.basePricePiasters
+        : Math.round(Number(product.basePrice) * 100),
     discountType: product.discountType,
     discountValue: Number(product.discountValue),
     discountedPrice: priceInfo.discountedPrice,
     discountBadge: priceInfo.discountBadge,
     imageUrl: optimizeCloudinaryUrl(product.imageUrl, 800),
-    images: product.images.length > 0
-      ? product.images.map((img) => optimizeCloudinaryUrl(img.imageUrl, 800)!)
-      : (product.imageUrl ? [optimizeCloudinaryUrl(product.imageUrl, 800)!] : []),
+    images:
+      product.images.length > 0
+        ? product.images.map((img) => optimizeCloudinaryUrl(img.imageUrl, 800)!)
+        : product.imageUrl
+        ? [optimizeCloudinaryUrl(product.imageUrl, 800)!]
+        : [],
     prepTime: product.prepTime,
     servingsDefault: product.servingsDefault,
     isFeatured: product.isFeatured,
@@ -273,18 +327,28 @@ export async function getProductByIdOrSlug(identifier: string) {
     category: product.category
       ? {
           ...product.category,
-          nameAr: getCategoryArabicName(product.category.slug, product.category.name),
+          nameAr:
+            product.category.nameAr ||
+            getCategoryArabicName(product.category.slug, product.category.name),
         }
       : product.category,
     ingredients: product.ingredients.map((pi) => ({
       id: pi.ingredient.id,
-      name: pi.ingredient.name,
+      name: pi.ingredient.nameEn || pi.ingredient.name,
+      nameAr: pi.ingredient.nameAr || pi.ingredient.name,
       imageUrl: optimizeCloudinaryUrl(pi.ingredient.imageUrl, 300),
       quantity: Number(pi.quantity),
-      unit: pi.unit,
+      defaultQuantity: Number(pi.defaultQuantity ?? pi.quantity),
+      minQuantity: Number(pi.minQuantity ?? 0),
+      maxQuantity: Number(pi.maxQuantity ?? pi.quantity),
+      step: Number(pi.step ?? 1),
+      unitPricePiasters: pi.ingredient.unitPricePiasters,
+      unit: pi.ingredient.unitLabelEn || pi.unit,
+      unitLabelAr: pi.ingredient.unitLabelAr || pi.unit,
       isRequired: pi.isRequired,
       shelfLifeDays: pi.ingredient.shelfLifeDays,
       stockQuantity: Number(pi.ingredient.stockQuantity),
+      isActive: pi.ingredient.isActive,
     })),
     customizationGroups: product.customizationGroups.map((cg) => ({
       id: cg.group.id,

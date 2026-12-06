@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin, requireAdminReAuth } from "@/lib/middleware/authGuard";
+import { requireAdminAccess, requireAdminReAuth } from "@/lib/middleware/authGuard";
 import {
   uploadIngredientImageToCloudinary,
   deleteIngredientImageFromCloudinary,
@@ -11,7 +11,7 @@ const ALLOWED_MIME_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const adminUser = requireAdmin(req);
+  const adminUser = await requireAdminAccess(req, "catalogue.write");
   if (adminUser instanceof NextResponse) return adminUser;
 
   try {
@@ -53,21 +53,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       success: true,
       data: updatedIngredient,
     });
-  } catch (error: any) {
-    if (error.message === "INGREDIENT_NOT_FOUND") {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to upload ingredient image.";
+    if (message === "INGREDIENT_NOT_FOUND") {
       return NextResponse.json(
         { success: false, error: "NOT_FOUND", message: "Ingredient not found." },
         { status: 404 }
       );
     }
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to upload ingredient image." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const capCheck = await requireAdminAccess(req, "catalogue.write");
+  if (capCheck instanceof NextResponse) return capCheck;
+
   const adminUser = await requireAdminReAuth(req);
   if (adminUser instanceof NextResponse) return adminUser;
 
@@ -81,15 +85,16 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       message: "Ingredient image removed successfully.",
       data: updatedIngredient,
     });
-  } catch (error: any) {
-    if (error.message === "INGREDIENT_NOT_FOUND") {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to delete ingredient image.";
+    if (message === "INGREDIENT_NOT_FOUND") {
       return NextResponse.json(
         { success: false, error: "NOT_FOUND", message: "Ingredient not found." },
         { status: 404 }
       );
     }
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to delete ingredient image." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

@@ -62,8 +62,25 @@ function handleApiRequest(req: NextRequest, pathname: string): NextResponse {
 
   const now = Date.now();
   const isAuthRoute = pathname.startsWith("/api/v1/auth");
-  const limit = isAuthRoute ? AUTH_LIMIT : API_LIMIT;
-  const key = `${isAuthRoute ? "auth:" : "api:"}${ip}`;
+  const isEmailSendRoute =
+    pathname.startsWith("/api/v1/admin/emails/send") ||
+    pathname.startsWith("/api/v1/admin/emails/test");
+  const isPricingRoute = pathname.startsWith("/api/v1/pricing");
+
+  let bucket = "api";
+  let limit = API_LIMIT;
+  if (isAuthRoute) {
+    bucket = "auth";
+    limit = AUTH_LIMIT;
+  } else if (isEmailSendRoute) {
+    bucket = "email";
+    limit = 10;
+  } else if (isPricingRoute) {
+    bucket = "pricing";
+    limit = 60;
+  }
+
+  const key = `${bucket}:${ip}`;
 
   const timestamps = rateLimitMap.get(key) || [];
   const validTimestamps = timestamps.filter((ts) => now - ts < WINDOW_MS);

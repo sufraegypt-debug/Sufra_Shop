@@ -13,6 +13,7 @@ export const RegisterSchema = z.object({
 export const LoginSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
+  totpCode: z.string().optional(),
 });
 
 import { sendVerificationCode } from "@/lib/modules/auth/verificationService";
@@ -92,10 +93,26 @@ export async function loginUser(input: z.infer<typeof LoginSchema>) {
     throw new Error("INVALID_CREDENTIALS");
   }
 
+  if (!user.isActive || user.deletedAt) {
+    throw new Error("ACCOUNT_DISABLED");
+  }
+
+  // Enforce 2FA for Owner/Manager accounts when enabled
+  if ((user.role === "OWNER" || user.role === "MANAGER") && user.twoFactorEnabled && user.twoFactorSecret) {
+    if (!validated.totpCode) {
+      throw new Error("TOTP_REQUIRED");
+    }
+    const { verifyTotpCode } = await import("@/lib/modules/auth/totpService");
+    if (!verifyTotpCode(user.twoFactorSecret, validated.totpCode)) {
+      throw new Error("INVALID_TOTP_CODE");
+    }
+  }
+
   const payload: TokenPayload = {
     userId: user.id,
     email: user.email,
     role: user.role,
+    sv: user.sessionVersion,
   };
 
   const token = signJwtToken(payload);
@@ -107,6 +124,8 @@ export async function loginUser(input: z.infer<typeof LoginSchema>) {
       email: user.email,
       phone: user.phone,
       role: user.role,
+      adminLocale: user.adminLocale,
+      twoFactorEnabled: user.twoFactorEnabled,
       createdAt: user.createdAt,
     },
     token,

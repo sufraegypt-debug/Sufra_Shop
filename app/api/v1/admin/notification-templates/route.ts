@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/middleware/authGuard";
+import { requireAdminAccess } from "@/lib/middleware/authGuard";
 import { prisma } from "@/lib/db/prisma";
 import { ensureDefaultNotificationTemplates } from "@/lib/modules/notifications/pushService";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const adminUser = requireAdmin(req);
+  const adminUser = await requireAdminAccess(req, "read");
   if (adminUser instanceof NextResponse) return adminUser;
 
   try {
@@ -19,16 +19,17 @@ export async function GET(req: Request) {
       success: true,
       data: templates,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch notification templates.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to fetch notification templates." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }
 }
 
 export async function POST(req: Request) {
-  const adminUser = requireAdmin(req);
+  const adminUser = await requireAdminAccess(req, "marketing.write");
   if (adminUser instanceof NextResponse) return adminUser;
 
   try {
@@ -73,9 +74,10 @@ export async function POST(req: Request) {
       message: "Notification template created.",
       data: created,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to save notification template.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to save notification template." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

@@ -17,6 +17,7 @@
     "cloudinary": "^2.11.0",
     "google-auth-library": "^11.1.0",
     "jsonwebtoken": "^9.0.3",
+    "lucide-react": "^1.88.0",
     "next": "16.3.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -37,6 +38,7 @@
     "prisma-erd-generator": "^3.2.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }

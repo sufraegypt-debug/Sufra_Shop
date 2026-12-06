@@ -881,7 +881,7 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredProducts.map((item, index) => {
-                const bgVariant = index % 2 === 0 ? "bg-[#FFEF43]" : "bg-[#ED1C24]";
+                const bgVariant = index % 2 === 0 ? "bg-[#FFEB3B]" : "bg-[#ED1C24]";
                 const count = wizard.pickedMeals[item.id] || 0;
                 const targetMeals = wizard.mealsPerWeek ?? 3;
                 const canAddMore = totalMealsPicked < targetMeals;

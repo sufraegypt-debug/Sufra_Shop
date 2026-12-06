@@ -1,666 +1,1147 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAdmin } from "../_components/AdminProvider";
+import {
+  AdminCard,
+  ErrorState,
+  StatusChip,
+  SummaryStrip,
+  TableSkeleton,
+  resolveOrderTone,
+} from "../_components/AdminPrimitives";
+import {
+  formatCairoDateTime,
+  formatNumberLatin,
+} from "@/lib/admin/format";
+import { canManageMarketing } from "@/lib/admin/roles";
+import {
+  validateEmailTemplateContent,
+  renderEmailPreview,
+} from "@/lib/modules/notifications/emailRenderer";
+import {
+  Mail,
+  Send,
+  FileCode2,
+  ListChecks,
+  Plus,
+  Copy,
+  Eye,
+  Archive,
+  Monitor,
+  Smartphone,
+  Download,
+  RefreshCw,
+  AlertTriangle,
+} from "lucide-react";
 
-interface EmailTemplate {
+interface EmailTemplateRow {
   id: string;
   key: string;
   name: string;
   subject: string;
+  subjectEn: string;
+  subjectAr: string | null;
   htmlBody: string;
+  bodyEn: string;
+  bodyAr: string | null;
+  placeholders: string[];
   isSystem: boolean;
-  sentCount?: number;
-  createdAt: string;
+  isMarketing: boolean;
+  sentCount: number;
+  lastSentAt: string | null;
+  updatedAt: string;
+  updatedBy: { id: string; fullName: string } | null;
 }
 
-interface SentEmail {
+interface SentLogRow {
   id: string;
   recipientEmail: string;
+  subject: string;
+  fromAddress: string | null;
+  audienceSource: string;
+  locale: string;
   status: "QUEUED" | "SENT" | "FAILED" | "BOUNCED";
-  providerMessageId: string | null;
   error: string | null;
+  adminTriggeredBy: string;
   sentAt: string | null;
   createdAt: string;
   template: { key: string; name: string; isSystem: boolean };
-  recipientUser?: { fullName: string; email: string } | null;
 }
 
-export default function AdminEmailsPage() {
-  const [activeTab, setActiveTab] = useState<"templates" | "composer" | "history">("composer");
-  const [templates, setTemplates] = useState<EmailTemplate[]>([]);
-  const [sentLogs, setSentLogs] = useState<SentEmail[]>([]);
+function AdminEmailsInner() {
+  const { user, locale, t, pushToast } = useAdmin();
+  const isRtl = locale === "ar";
+  const canEdit = canManageMarketing(user.role);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const initialTab =
+    (searchParams.get("tab") as "composer" | "templates" | "history") || "templates";
+  const [activeTab, setActiveTab] = useState<"composer" | "templates" | "history">(initialTab);
+
+  const [templates, setTemplates] = useState<EmailTemplateRow[]>([]);
+  const [logs, setLogs] = useState<SentLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Template Modal State
-  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
-  const [templateForm, setTemplateForm] = useState({
+  // Split-screen Template Editor state (default visible in Templates tab when a template is selected)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editorLang, setEditorLang] = useState<"ar" | "en">("ar");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">("desktop");
+  const [narrowPaneTab, setNarrowPaneTab] = useState<"preview" | "source">("preview");
+  const [tplForm, setTplForm] = useState({
     key: "",
     name: "",
-    subject: "",
-    htmlBody: "",
+    subjectEn: "",
+    subjectAr: "",
+    bodyEn: `<div style="font-family:Poppins,Arial,sans-serif;padding:24px;background:#FFFFFF;border:1px solid #E8E8E8;border-radius:12px;">\n  <h2 style="color:#ED1C24;">Hello {{fullName}}</h2>\n  <p>Order #{{orderNumber}} — Total {{totalAmount}} EGP</p>\n  <p style="font-size:12px;"><a href="{{unsubscribeUrl}}">Unsubscribe</a></p>\n</div>`,
+    bodyAr: `<div dir="rtl" style="font-family:Almarai,Tahoma,Arial,sans-serif;padding:24px;background:#FFFFFF;border:1px solid #E8E8E8;border-radius:12px;text-align:right;">\n  <h2 style="color:#ED1C24;">أهلاً {{fullName}}</h2>\n  <p>عرض خاص على وجبات سفرة الطازجة.</p>\n  <p style="font-size:12px;"><a href="{{unsubscribeUrl}}">إلغاء الاشتراك</a></p>\n</div>`,
+    placeholders: ["fullName", "orderNumber", "totalAmount", "unsubscribeUrl"],
+    isMarketing: true,
+    isSystem: false,
   });
+  const [sampleVars, setSampleVars] = useState<Record<string, string>>({
+    fullName: "أحمد حسن / Ahmed Hassan",
+    customerName: "أحمد حسن",
+    orderNumber: "SUFRA-1042",
+    items: "2× حواوشي عائلي",
+    totalAmount: "310.00",
+    paymentMethod: "COD",
+    code: "482910",
+    date: "6 Dec 2026",
+    unsubscribeUrl: "https://sufra.site/api/v1/emails/unsubscribe?email=sample@sufra.site&sig=demo",
+  });
+  const [debouncedPreview, setDebouncedPreview] = useState({ subject: "", html: "" });
   const [savingTemplate, setSavingTemplate] = useState(false);
-  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [sendingTest, setSendingTest] = useState(false);
 
-  // Campaign Composer State
-  const [selectedTemplateId, setSelectedTemplateId] = useState("");
-  const [audienceType, setAudienceType] = useState<"ALL_ACTIVE_USERS" | "NEWSLETTER_SUBSCRIBERS" | "CUSTOMERS_WITH_ORDERS" | "SPECIFIC_USERS">("NEWSLETTER_SUBSCRIBERS");
-  const [specificUserIds, setSpecificUserIds] = useState("");
-  const [dispatching, setDispatching] = useState(false);
-  const [dispatchResult, setDispatchResult] = useState<{ success: boolean; message: string } | null>(null);
+  // Campaign Composer state
+  const incomingAudience = searchParams.get("audience") || "NEWSLETTER_SUBSCRIBERS";
+  const incomingUserIds = searchParams.get("userIds") || "";
+  const [campaignTemplateId, setCampaignTemplateId] = useState("");
+  const [audienceType, setAudienceType] = useState<string>(incomingAudience);
+  const [manualEmails, setManualEmails] = useState("");
+  const [dryRunResult, setDryRunResult] = useState<{
+    recipientCount: number;
+    firstThreeRecipients: Array<{ fullName: string; email: string; locale: string }>;
+    previewSubject: string;
+    previewHtml: string;
+  } | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [sendingCampaign, setSendingCampaign] = useState(false);
 
-  // Fetch Templates
-  const fetchTemplates = useCallback(async () => {
+  // History log filters
+  const [logStatus, setLogStatus] = useState(searchParams.get("status") || "");
+  const [logSearch, setLogSearch] = useState("");
+
+  const loadTemplatesAndLogs = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const res = await fetch("/api/v1/admin/email-templates");
-      const json = await res.json();
-      if (json.success) {
-        setTemplates(json.data);
-        if (json.data.length > 0 && !selectedTemplateId) {
-          const firstNonSystem = json.data.find((t: EmailTemplate) => !t.isSystem) || json.data[0];
-          setSelectedTemplateId(firstNonSystem.id);
+      const logParams = new URLSearchParams({ limit: "50" });
+      if (logStatus) logParams.set("status", logStatus);
+      if (logSearch.trim()) logParams.set("search", logSearch.trim());
+
+      const [tplRes, logRes] = await Promise.all([
+        fetch("/api/v1/admin/email-templates"),
+        fetch(`/api/v1/admin/emails/sent?${logParams.toString()}`),
+      ]);
+      const tplJson = await tplRes.json();
+      const logJson = await logRes.json();
+
+      if (tplJson.success) {
+        setTemplates(tplJson.data);
+        if (tplJson.data.length > 0 && !campaignTemplateId) {
+          const marketing = tplJson.data.find((x: EmailTemplateRow) => !x.isSystem);
+          setCampaignTemplateId((marketing || tplJson.data[0]).id);
+        }
+        if (tplJson.data.length > 0 && !editingId) {
+          const first = tplJson.data[0] as EmailTemplateRow;
+          setEditingId(first.id);
+          setTplForm({
+            key: first.key,
+            name: first.name,
+            subjectEn: first.subjectEn || first.subject,
+            subjectAr: first.subjectAr || "",
+            bodyEn: first.bodyEn || first.htmlBody,
+            bodyAr: first.bodyAr || "",
+            placeholders:
+              first.placeholders.length > 0
+                ? first.placeholders
+                : ["fullName", "unsubscribeUrl"],
+            isMarketing: first.isMarketing,
+            isSystem: first.isSystem,
+          });
         }
       }
-    } catch (err: any) {
-      console.error("Failed to load templates:", err);
-    }
-  }, [selectedTemplateId]);
-
-  // Fetch Sent Logs
-  const fetchSentLogs = useCallback(async () => {
-    try {
-      const res = await fetch("/api/v1/admin/emails/sent?limit=50");
-      const json = await res.json();
-      if (json.success) {
-        setSentLogs(json.data);
+      if (logJson.success) {
+        setLogs(logJson.data);
       }
-    } catch (err: any) {
-      console.error("Failed to load email logs:", err);
+    } catch {
+      setError(t.common.loadError);
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [logStatus, logSearch, campaignTemplateId, editingId, t.common.loadError]);
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([fetchTemplates(), fetchSentLogs()]).finally(() => setLoading(false));
-  }, [fetchTemplates, fetchSentLogs]);
-
-  // Open Template Modal
-  const handleOpenCreateTemplate = () => {
-    setEditingTemplate(null);
-    setTemplateForm({
-      key: "",
-      name: "",
-      subject: "",
-      htmlBody: `<div style="font-family: Arial, sans-serif; padding: 20px;">
-  <h2>Hello {{fullName}},</h2>
-  <p>Your promotional message here...</p>
-</div>`,
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void loadTemplatesAndLogs();
     });
-    setTemplateError(null);
-    setIsTemplateModalOpen(true);
+    return () => {
+      active = false;
+    };
+  }, [loadTemplatesAndLogs]);
+
+  // 300ms Debounced live preview rendering
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const subj =
+        editorLang === "ar" && tplForm.subjectAr ? tplForm.subjectAr : tplForm.subjectEn;
+      const body =
+        editorLang === "ar" && tplForm.bodyAr ? tplForm.bodyAr : tplForm.bodyEn;
+      const rendered = renderEmailPreview({
+        subject: subj,
+        htmlBody: body,
+        variables: sampleVars,
+        dir: editorLang === "ar" ? "rtl" : "ltr",
+      });
+      setDebouncedPreview({ subject: rendered.subject, html: rendered.html });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [tplForm, editorLang, sampleVars]);
+
+  const liveValidation = useMemo(
+    () =>
+      validateEmailTemplateContent({
+        subjectEn: tplForm.subjectEn,
+        subjectAr: tplForm.subjectAr,
+        bodyEn: tplForm.bodyEn,
+        bodyAr: tplForm.bodyAr,
+        isMarketing: !tplForm.isSystem && tplForm.isMarketing,
+        declaredPlaceholders: tplForm.placeholders,
+      }),
+    [tplForm]
+  );
+
+  const selectTemplateForEdit = (tpl: EmailTemplateRow) => {
+    setEditingId(tpl.id);
+    setTplForm({
+      key: tpl.key,
+      name: tpl.name,
+      subjectEn: tpl.subjectEn || tpl.subject,
+      subjectAr: tpl.subjectAr || "",
+      bodyEn: tpl.bodyEn || tpl.htmlBody,
+      bodyAr: tpl.bodyAr || "",
+      placeholders:
+        tpl.placeholders.length > 0 ? tpl.placeholders : ["fullName", "unsubscribeUrl"],
+      isMarketing: tpl.isMarketing,
+      isSystem: tpl.isSystem,
+    });
+    setActiveTab("templates");
   };
 
-  const handleOpenEditTemplate = (t: EmailTemplate) => {
-    setEditingTemplate(t);
-    setTemplateForm({
-      key: t.key,
-      name: t.name,
-      subject: t.subject,
-      htmlBody: t.htmlBody,
+  const handleDuplicateTemplate = async (tpl: EmailTemplateRow) => {
+    const newKey = `${tpl.key}_COPY_${Date.now().toString().slice(-4)}`;
+    const res = await fetch("/api/v1/admin/email-templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        key: newKey,
+        name: `${tpl.name} (Copy)`,
+        subjectEn: tpl.subjectEn || tpl.subject,
+        subjectAr: tpl.subjectAr,
+        bodyEn: tpl.bodyEn || tpl.htmlBody,
+        bodyAr: tpl.bodyAr,
+        placeholders: tpl.placeholders,
+        isMarketing: true,
+      }),
     });
-    setTemplateError(null);
-    setIsTemplateModalOpen(true);
+    const json = await res.json();
+    if (json.success) {
+      pushToast({ variant: "success", title: isRtl ? "تم نسخ القالب" : "Template duplicated" });
+      await loadTemplatesAndLogs();
+    } else {
+      pushToast({ variant: "error", title: json.message || "Duplicate failed" });
+    }
   };
 
-  // Submit Template Form
-  const handleSubmitTemplate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveTemplate = async () => {
+    if (!liveValidation.valid) {
+      pushToast({ variant: "error", title: liveValidation.errors[0] });
+      return;
+    }
     setSavingTemplate(true);
-    setTemplateError(null);
-
     try {
-      const url = editingTemplate
-        ? `/api/v1/admin/email-templates/${editingTemplate.id}`
+      const url = editingId
+        ? `/api/v1/admin/email-templates/${editingId}`
         : "/api/v1/admin/email-templates";
-      const method = editingTemplate ? "PATCH" : "POST";
-
+      const method = editingId ? "PATCH" : "POST";
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(templateForm),
+        body: JSON.stringify({
+          key: tplForm.key,
+          name: tplForm.name,
+          subjectEn: tplForm.subjectEn,
+          subjectAr: tplForm.subjectAr || null,
+          bodyEn: tplForm.bodyEn,
+          bodyAr: tplForm.bodyAr || null,
+          placeholders: tplForm.placeholders,
+          isMarketing: tplForm.isMarketing,
+        }),
       });
-
       const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.message || "Failed to save template.");
+      if (json.success) {
+        pushToast({ variant: "success", title: isRtl ? "تم حفظ القالب" : "Template saved" });
+        if (!editingId && json.data?.id) setEditingId(json.data.id);
+        await loadTemplatesAndLogs();
+      } else {
+        pushToast({ variant: "error", title: json.message || "Validation failed" });
       }
-
-      setIsTemplateModalOpen(false);
-      fetchTemplates();
-    } catch (err: any) {
-      setTemplateError(err.message || "Error saving template.");
     } finally {
       setSavingTemplate(false);
     }
   };
 
-  // Dispatch Campaign Send
-  const handleDispatchCampaign = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setDispatching(true);
-    setDispatchResult(null);
-
-    const selectedTemp = templates.find((t) => t.id === selectedTemplateId);
-    if (!selectedTemp) {
-      setDispatchResult({ success: false, message: "Please select a valid email template." });
-      setDispatching(false);
-      return;
-    }
-
-    if (selectedTemp.isSystem) {
-      setDispatchResult({
-        success: false,
-        message: "System transactional templates (e.g. signup verification) cannot be manually dispatched.",
+  const handleSendTestToMyself = async () => {
+    setSendingTest(true);
+    try {
+      const subj =
+        editorLang === "ar" && tplForm.subjectAr ? tplForm.subjectAr : tplForm.subjectEn;
+      const body =
+        editorLang === "ar" && tplForm.bodyAr ? tplForm.bodyAr : tplForm.bodyEn;
+      const res = await fetch("/api/v1/admin/emails/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: subj || "Sufra Email Test",
+          htmlBody: body,
+          variables: sampleVars,
+          locale: editorLang,
+          isMarketing: !tplForm.isSystem && tplForm.isMarketing,
+        }),
       });
-      setDispatching(false);
-      return;
+      const json = await res.json();
+      if (json.success) {
+        pushToast({
+          variant: "success",
+          title: json.message || `Test sent to ${user.email}`,
+        });
+      } else {
+        pushToast({ variant: "error", title: json.message || "Test send failed" });
+      }
+    } finally {
+      setSendingTest(false);
     }
+  };
 
-    let audiencePayload: any = {};
-    if (audienceType === "ALL_ACTIVE_USERS") {
-      audiencePayload = { type: "ALL_ACTIVE_USERS" };
-    } else if (audienceType === "NEWSLETTER_SUBSCRIBERS") {
-      audiencePayload = { type: "SEGMENT", filters: { isNewsletterSubscriber: true } };
-    } else if (audienceType === "CUSTOMERS_WITH_ORDERS") {
-      audiencePayload = { type: "SEGMENT", filters: { hasOrdered: true } };
-    } else if (audienceType === "SPECIFIC_USERS") {
-      const ids = specificUserIds.split(",").map((s) => s.trim()).filter(Boolean);
-      audiencePayload = { type: "SPECIFIC_USERS", userIds: ids };
+  const buildAudiencePayload = () => {
+    if (audienceType === "SPECIFIC_USERS") {
+      return {
+        type: "SPECIFIC_USERS",
+        userIds: incomingUserIds.split(",").map((s) => s.trim()).filter(Boolean),
+      };
     }
+    if (audienceType === "USERS_FILTER") {
+      return {
+        type: "USERS_FILTER",
+        filters: {
+          search: searchParams.get("search") || undefined,
+          hasOrders: (searchParams.get("hasOrders") as "all" | "yes" | "no") || "all",
+          consent: (searchParams.get("consent") as "all" | "yes" | "no") || "yes",
+          from: searchParams.get("from") || undefined,
+          to: searchParams.get("to") || undefined,
+        },
+      };
+    }
+    if (audienceType === "MANUAL_PASTE") {
+      return { type: "MANUAL_PASTE", manualEmails };
+    }
+    return { type: audienceType };
+  };
 
+  const handleReviewCampaign = async () => {
+    if (!campaignTemplateId) return;
+    setReviewing(true);
     try {
       const res = await fetch("/api/v1/admin/emails/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          templateId: selectedTemplateId,
-          audience: audiencePayload,
+          templateId: campaignTemplateId,
+          dryRun: true,
+          audience: buildAudiencePayload(),
         }),
       });
-
       const json = await res.json();
       if (json.success) {
-        setDispatchResult({
-          success: true,
-          message: json.message || `Dispatched to ${json.totalRecipients} recipients (${json.sentCount} sent, ${json.failedCount} failed).`,
-        });
-        fetchSentLogs();
+        setDryRunResult(json.data);
       } else {
-        setDispatchResult({
-          success: false,
-          message: json.message || "Failed to dispatch campaign.",
-        });
+        pushToast({ variant: "error", title: json.message || "Review failed" });
       }
-    } catch (err: any) {
-      setDispatchResult({
-        success: false,
-        message: err.message || "Error connecting to server.",
-      });
     } finally {
-      setDispatching(false);
+      setReviewing(false);
     }
   };
 
-  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
+  const handleConfirmSendCampaign = async () => {
+    if (!campaignTemplateId) return;
+    setSendingCampaign(true);
+    try {
+      const res = await fetch("/api/v1/admin/emails/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          templateId: campaignTemplateId,
+          dryRun: false,
+          audience: buildAudiencePayload(),
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        pushToast({ variant: "success", title: json.message || "Campaign sent" });
+        setDryRunResult(null);
+        setActiveTab("history");
+        await loadTemplatesAndLogs();
+      } else {
+        pushToast({ variant: "error", title: json.message || "Campaign send failed" });
+      }
+    } finally {
+      setSendingCampaign(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-gray-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Email System & Campaigns</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Manage transactional email templates, compose marketing blasts, and trace Resend delivery status
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#111111]">
+            {t.nav.items.emails}
+          </h1>
+          <p className="text-sm text-[#6B6B6B] mt-0.5">
+            {isRtl
+              ? "محرر القوالب الثنائي اللغة مع معاينة حية، اختبارات الإرسال، وسجل التسليم."
+              : "Split-screen bilingual template studio, test dispatch, queued campaigns, and delivery log."}
           </p>
         </div>
-        <button
-          onClick={handleOpenCreateTemplate}
-          className="mt-4 sm:mt-0 inline-flex items-center justify-center px-4 py-2 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-[#E52829] hover:bg-red-700 transition-colors cursor-pointer"
-        >
-          + Create Custom Template
-        </button>
-      </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-gray-200 space-x-8">
-        <button
-          onClick={() => setActiveTab("composer")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "composer"
-              ? "border-[#E52829] text-[#E52829]"
-              : "border-transparent text-gray-500 hover:text-gray-900"
-          }`}
-        >
-          🚀 Dispatch Campaign
-        </button>
-        <button
-          onClick={() => setActiveTab("templates")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "templates"
-              ? "border-[#E52829] text-[#E52829]"
-              : "border-transparent text-gray-500 hover:text-gray-900"
-          }`}
-        >
-          📄 Templates ({templates.length})
-        </button>
-        <button
-          onClick={() => setActiveTab("history")}
-          className={`pb-3 text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "history"
-              ? "border-[#E52829] text-[#E52829]"
-              : "border-transparent text-gray-500 hover:text-gray-900"
-          }`}
-        >
-          📜 Sent History Logs ({sentLogs.length})
-        </button>
-      </div>
-
-      {/* TAB 1: CAMPAIGN DISPATCH COMPOSER */}
-      {activeTab === "composer" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-7 bg-white p-6 rounded-xl border border-gray-200 shadow-xs space-y-5">
-            <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-3">
-              Compose & Dispatch Email Blast
-            </h3>
-
-            {dispatchResult && (
-              <div
-                className={`p-4 rounded-xl text-sm font-semibold border ${
-                  dispatchResult.success
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                    : "bg-red-50 border-red-200 text-red-700"
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: "templates", label: isRtl ? "القوالب والمعاينة" : "Templates & Preview", icon: FileCode2 },
+            { id: "composer", label: isRtl ? "إرسال حملة" : "Campaign Composer", icon: Send },
+            { id: "history", label: isRtl ? "سجل التسليم" : "Delivery Log", icon: ListChecks },
+          ].map((tb) => {
+            const Icon = tb.icon;
+            return (
+              <button
+                key={tb.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tb.id as "composer" | "templates" | "history");
+                  router.replace(`/admin/emails?tab=${tb.id}`, { scroll: false });
+                }}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-[10px] text-xs font-bold min-h-[42px] ${
+                  activeTab === tb.id
+                    ? "bg-[#ED1C24] text-white"
+                    : "bg-white border border-[#E8E8E8] text-[#111111] hover:bg-[#FAFAFA]"
                 }`}
               >
-                {dispatchResult.message}
-              </div>
-            )}
-
-            <form onSubmit={handleDispatchCampaign} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  1. Select Email Template *
-                </label>
-                <select
-                  required
-                  value={selectedTemplateId}
-                  onChange={(e) => setSelectedTemplateId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white focus:ring-[#E52829]"
-                >
-                  <option value="">-- Choose Template --</option>
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id} disabled={t.isSystem}>
-                      {t.name} ({t.key}) {t.isSystem ? "[SYSTEM TRANSACTIONAL - DISABLED FOR BLASTS]" : ""}
-                    </option>
-                  ))}
-                </select>
-                {selectedTemplate?.isSystem && (
-                  <p className="text-xs text-red-600 mt-1 font-medium">
-                    ⚠️ System transactional templates cannot be manually blasted to audiences.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                  2. Select Target Audience Segment *
-                </label>
-                <div className="space-y-2">
-                  <label className="flex items-center space-x-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-                    <input
-                      type="radio"
-                      name="audience"
-                      checked={audienceType === "NEWSLETTER_SUBSCRIBERS"}
-                      onChange={() => setAudienceType("NEWSLETTER_SUBSCRIBERS")}
-                      className="text-[#E52829] focus:ring-[#E52829]"
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-gray-900 block">Newsletter Subscribers</span>
-                      <span className="text-xs text-gray-500">
-                        Sends to all users opted into newsletter & standalone subscribers
-                      </span>
-                    </div>
-                  </label>
-
-                  <label className="flex items-center space-x-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-                    <input
-                      type="radio"
-                      name="audience"
-                      checked={audienceType === "ALL_ACTIVE_USERS"}
-                      onChange={() => setAudienceType("ALL_ACTIVE_USERS")}
-                      className="text-[#E52829] focus:ring-[#E52829]"
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-gray-900 block">All Active Registered Users</span>
-                      <span className="text-xs text-gray-500">Sends to all registered accounts in the system</span>
-                    </div>
-                  </label>
-
-                  <label className="flex items-center space-x-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-                    <input
-                      type="radio"
-                      name="audience"
-                      checked={audienceType === "CUSTOMERS_WITH_ORDERS"}
-                      onChange={() => setAudienceType("CUSTOMERS_WITH_ORDERS")}
-                      className="text-[#E52829] focus:ring-[#E52829]"
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-gray-900 block">Customers With Previous Orders</span>
-                      <span className="text-xs text-gray-500">Targets customers who have placed at least 1 order</span>
-                    </div>
-                  </label>
-
-                  <label className="flex items-center space-x-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-                    <input
-                      type="radio"
-                      name="audience"
-                      checked={audienceType === "SPECIFIC_USERS"}
-                      onChange={() => setAudienceType("SPECIFIC_USERS")}
-                      className="text-[#E52829] focus:ring-[#E52829]"
-                    />
-                    <div>
-                      <span className="text-sm font-bold text-gray-900 block">Specific User IDs</span>
-                      <span className="text-xs text-gray-500">Target individual users by comma-separated IDs</span>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              {audienceType === "SPECIFIC_USERS" && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
-                    Enter User IDs (Comma-separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={specificUserIds}
-                    onChange={(e) => setSpecificUserIds(e.target.value)}
-                    placeholder="clx123456, clx789012"
-                    className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-[#E52829]"
-                  />
-                </div>
-              )}
-
-              <div className="pt-4 border-t border-gray-100 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={dispatching || !selectedTemplateId || selectedTemplate?.isSystem}
-                  className="px-6 py-3 bg-[#E52829] text-white font-bold text-sm rounded-lg hover:bg-red-700 transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
-                >
-                  {dispatching ? "Dispatching via Resend..." : "🚀 Dispatch Campaign Now"}
-                </button>
-              </div>
-            </form>
-          </div>
-
-          {/* Template Live Preview Box */}
-          <div className="lg:col-span-5 bg-white p-6 rounded-xl border border-gray-200 shadow-xs space-y-4">
-            <h3 className="text-base font-bold text-gray-900 border-b border-gray-100 pb-2">
-              Template Preview
-            </h3>
-            {selectedTemplate ? (
-              <div className="space-y-3">
-                <div className="bg-gray-50 p-3 rounded-lg border border-gray-200">
-                  <span className="text-xs text-gray-400 font-bold uppercase block">Subject Line</span>
-                  <span className="text-sm font-bold text-gray-900">{selectedTemplate.subject}</span>
-                </div>
-
-                <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 overflow-hidden">
-                  <span className="text-xs text-gray-400 font-bold uppercase block mb-2">HTML Body Render</span>
-                  <div
-                    className="bg-white p-4 rounded border border-gray-200 max-h-80 overflow-y-auto text-xs"
-                    dangerouslySetInnerHTML={{
-                      __html: selectedTemplate.htmlBody
-                        .replace(/{{fullName}}/g, "Ahmed Hassan")
-                        .replace(/{{customerName}}/g, "Ahmed Hassan")
-                        .replace(/{{code}}/g, "849201")
-                        .replace(/{{orderNumber}}/g, "SF-849201")
-                        .replace(/{{totalAmount}}/g, "450.00"),
-                    }}
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-12 text-gray-400 text-sm">
-                Select a template to view live HTML rendering
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: TEMPLATES MANAGEMENT */}
-      {activeTab === "templates" && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-          <table className="w-full text-left text-sm text-gray-600">
-            <thead className="bg-gray-50 text-gray-700 text-xs font-semibold uppercase tracking-wider">
-              <tr>
-                <th className="px-6 py-3.5">Template Name & Key</th>
-                <th className="px-6 py-3.5">Subject</th>
-                <th className="px-6 py-3.5">Type</th>
-                <th className="px-6 py-3.5">Total Sent</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {templates.map((t) => (
-                <tr key={t.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-gray-900 text-base">{t.name}</div>
-                    <div className="text-xs font-mono text-gray-500">{t.key}</div>
-                  </td>
-                  <td className="px-6 py-4 font-medium text-gray-800">{t.subject}</td>
-                  <td className="px-6 py-4">
-                    {t.isSystem ? (
-                      <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-md text-xs font-bold">
-                        🔒 System Transactional
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-1 bg-blue-100 text-blue-800 rounded-md text-xs font-bold">
-                        📢 Marketing Campaign
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 font-bold text-gray-900">{t.sentCount || 0} emails</td>
-                  <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => handleOpenEditTemplate(t)}
-                      className="px-3 py-1.5 border border-gray-300 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
-                    >
-                      Edit Wording →
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* TAB 3: SENT EMAIL HISTORY LOGS */}
-      {activeTab === "history" && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-          <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-            <h3 className="text-sm font-bold text-gray-900">Sent Logs & Resend Message Tracing</h3>
-            <button
-              onClick={fetchSentLogs}
-              className="text-xs font-semibold text-[#E52829] hover:underline"
-            >
-              🔄 Refresh Logs
-            </button>
-          </div>
-
-          <table className="w-full text-left text-sm text-gray-600">
-            <thead className="bg-gray-50 text-gray-700 text-xs font-semibold uppercase tracking-wider">
-              <tr>
-                <th className="px-6 py-3.5">Recipient</th>
-                <th className="px-6 py-3.5">Template</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5">Resend Message ID</th>
-                <th className="px-6 py-3.5">Sent At</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {sentLogs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-gray-400">
-                    No sent email logs found.
-                  </td>
-                </tr>
-              ) : (
-                sentLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="font-bold text-gray-900">{log.recipientEmail}</div>
-                      {log.recipientUser && (
-                        <div className="text-xs text-gray-500">{log.recipientUser.fullName}</div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="font-semibold text-gray-800">{log.template.name}</span>
-                      <div className="text-xs font-mono text-gray-500">{log.template.key}</div>
-                    </td>
-                    <td className="px-6 py-4">
-                      {log.status === "SENT" && (
-                        <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-md text-xs font-bold">
-                          ✓ SENT
-                        </span>
-                      )}
-                      {log.status === "FAILED" && (
-                        <span
-                          className="px-2.5 py-1 bg-red-100 text-red-800 rounded-md text-xs font-bold"
-                          title={log.error || ""}
-                        >
-                          ✕ FAILED
-                        </span>
-                      )}
-                      {log.status === "QUEUED" && (
-                        <span className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-md text-xs font-bold">
-                          ⏳ QUEUED
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs text-gray-600">
-                      {log.providerMessageId || "-"}
-                    </td>
-                    <td className="px-6 py-4 text-xs text-gray-500">
-                      {new Date(log.createdAt).toLocaleString()}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Modal for Creating/Editing Template */}
-      {isTemplateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-6 space-y-4 my-8 shadow-xl">
-            <div className="flex justify-between items-center border-b border-gray-100 pb-3">
-              <h3 className="text-lg font-bold text-gray-900">
-                {editingTemplate ? `Edit Template: ${editingTemplate.name}` : "Create Custom Email Template"}
-              </h3>
-              <button
-                onClick={() => setIsTemplateModalOpen(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl font-bold cursor-pointer"
-              >
-                ✕
+                <Icon size={15} strokeWidth={1.75} />
+                <span>{tb.label}</span>
               </button>
-            </div>
-
-            {templateError && (
-              <div className="bg-red-50 text-red-700 p-3 rounded-lg text-sm border border-red-200">
-                {templateError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmitTemplate} className="space-y-4">
-              {!editingTemplate && (
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase">
-                    Template Unique Key *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={templateForm.key}
-                    onChange={(e) => setTemplateForm({ ...templateForm, key: e.target.value })}
-                    placeholder="e.g. RAMADAN_OFFER_2026"
-                    className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-[#E52829]"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase">Template Display Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={templateForm.name}
-                  onChange={(e) => setTemplateForm({ ...templateForm, name: e.target.value })}
-                  placeholder="e.g. Ramadan Special Discount"
-                  className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-[#E52829]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase">Email Subject *</label>
-                <input
-                  type="text"
-                  required
-                  value={templateForm.subject}
-                  onChange={(e) => setTemplateForm({ ...templateForm, subject: e.target.value })}
-                  placeholder="e.g. Special Offer: 20% off Sufra Family Kits!"
-                  className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:ring-[#E52829]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase">
-                  HTML Body (supports {"{{fullName}}"}, {"{{customerName}}"}, etc.) *
-                </label>
-                <textarea
-                  rows={8}
-                  required
-                  value={templateForm.htmlBody}
-                  onChange={(e) => setTemplateForm({ ...templateForm, htmlBody: e.target.value })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono text-gray-900 focus:ring-[#E52829]"
-                ></textarea>
-              </div>
-
-              <div className="flex justify-end space-x-3 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setIsTemplateModalOpen(false)}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingTemplate}
-                  className="px-4 py-2 bg-[#E52829] text-white rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
-                >
-                  {savingTemplate ? "Saving..." : "Save Template"}
-                </button>
-              </div>
-            </form>
-          </div>
+            );
+          })}
         </div>
+      </div>
+
+      <SummaryStrip
+        items={[
+          { label: isRtl ? "القوالب النشطة" : "Active Templates", value: formatNumberLatin(templates.length, 0) },
+          { label: isRtl ? "تم الإرسال (آخر 50)" : "Sent (recent 50)", value: formatNumberLatin(logs.filter((l) => l.status === "SENT").length, 0) },
+          {
+            label: t.statuses.FAILED,
+            value: formatNumberLatin(logs.filter((l) => l.status === "FAILED").length, 0),
+            highlight: logs.some((l) => l.status === "FAILED"),
+          },
+          { label: isRtl ? "مرسل الحملات" : "Marketing From", value: "hello@sufra.site" },
+        ]}
+      />
+
+      {loading ? (
+        <TableSkeleton rows={5} cols={6} />
+      ) : error ? (
+        <ErrorState message={error} retryLabel={t.common.retry} onRetry={loadTemplatesAndLogs} />
+      ) : (
+        <>
+          {/* TAB 1: SPLIT-SCREEN TEMPLATE EDITOR + LIST */}
+          {activeTab === "templates" && (
+            <div className="space-y-6">
+              {/* Template List Table */}
+              <AdminCard noPadding className="overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[#E8E8E8] flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-[#111111]">
+                    {isRtl ? "قائمة القوالب" : "Templates"}
+                  </h2>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(null);
+                        setTplForm({
+                          key: "PROMO_" + Date.now().toString().slice(-4),
+                          name: "New Campaign Template",
+                          subjectEn: "Fresh Offer for {{fullName}}",
+                          subjectAr: "عرض جديد لك يا {{fullName}}",
+                          bodyEn: `<div style="font-family:Poppins,Arial,sans-serif;padding:24px;background:#FFFFFF;border:1px solid #E8E8E8;border-radius:12px;">\n  <h2 style="color:#ED1C24;">Hello {{fullName}}</h2>\n  <p>Discover this week's Sufra boxes.</p>\n  <p style="font-size:12px;"><a href="{{unsubscribeUrl}}">Unsubscribe</a></p>\n</div>`,
+                          bodyAr: `<div dir="rtl" style="font-family:Almarai,Tahoma,Arial,sans-serif;padding:24px;background:#FFFFFF;border:1px solid #E8E8E8;border-radius:12px;text-align:right;">\n  <h2 style="color:#ED1C24;">أهلاً {{fullName}}</h2>\n  <p>اكتشف بوكسات سفرة الجديدة لهذا الأسبوع.</p>\n  <p style="font-size:12px;"><a href="{{unsubscribeUrl}}">إلغاء الاشتراك</a></p>\n</div>`,
+                          placeholders: ["fullName", "unsubscribeUrl"],
+                          isMarketing: true,
+                          isSystem: false,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#ED1C24] text-white text-xs font-semibold"
+                    >
+                      <Plus size={14} strokeWidth={1.75} />
+                      <span>{isRtl ? "قالب جديد" : "New Template"}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start border-collapse text-[13px]">
+                    <thead>
+                      <tr className="bg-[#FAFAFA] border-b border-[#E8E8E8] text-[11px] font-bold uppercase text-[#6B6B6B]">
+                        <th className="px-4 py-2.5 text-start">{isRtl ? "الاسم والمفتاح" : "Name / Key"}</th>
+                        <th className="px-4 py-2.5 text-start">{isRtl ? "العنوان" : "Subject"}</th>
+                        <th className="px-4 py-2.5 text-start">{isRtl ? "آخر تعديل" : "Last Edited"}</th>
+                        <th className="px-4 py-2.5 text-start">{isRtl ? "الإجمالي" : "Sent"}</th>
+                        <th className="px-4 py-2.5 text-start">{isRtl ? "آخر إرسال" : "Last Sent"}</th>
+                        <th className="px-4 py-2.5 text-end">{t.common.actions}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8E8E8]">
+                      {templates.map((tpl) => (
+                        <tr
+                          key={tpl.id}
+                          className={`hover:bg-[#FAFAFA] ${
+                            editingId === tpl.id ? "bg-[#ED1C24]/[0.04]" : ""
+                          }`}
+                        >
+                          <td className="px-4 py-3">
+                            <p className="font-bold text-[#111111]">{tpl.name}</p>
+                            <p className="text-[11px] text-[#6B6B6B]" dir="ltr">
+                              {tpl.key} · {tpl.isSystem ? "support@" : "hello@"}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#111111] max-w-xs truncate">
+                            {tpl.subjectAr || tpl.subjectEn}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#6B6B6B]">
+                            <div>{tpl.updatedBy?.fullName || "System"}</div>
+                            <div className="text-[11px]">{formatCairoDateTime(tpl.updatedAt, locale)}</div>
+                          </td>
+                          <td className="px-4 py-3 font-bold tabular-nums">
+                            {formatNumberLatin(tpl.sentCount, 0)}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#6B6B6B]">
+                            {tpl.lastSentAt ? formatCairoDateTime(tpl.lastSentAt, locale) : "—"}
+                          </td>
+                          <td className="px-4 py-3 text-end whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => selectTemplateForEdit(tpl)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[8px] border border-[#E8E8E8] bg-white text-xs font-semibold"
+                              >
+                                <Eye size={13} strokeWidth={1.75} />
+                                <span>{isRtl ? "تحرير ومعاينة" : "Edit & Preview"}</span>
+                              </button>
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDuplicateTemplate(tpl)}
+                                  title={t.common.duplicate}
+                                  className="p-1.5 rounded-[8px] border border-[#E8E8E8] bg-white text-[#6B6B6B]"
+                                >
+                                  <Copy size={13} strokeWidth={1.75} />
+                                </button>
+                              )}
+                              {canEdit && !tpl.isSystem && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await fetch(`/api/v1/admin/email-templates/${tpl.id}`, {
+                                      method: "PATCH",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({ archived: true }),
+                                    });
+                                    await loadTemplatesAndLogs();
+                                  }}
+                                  title={t.common.archive}
+                                  className="p-1.5 rounded-[8px] border border-[#E8E8E8] bg-white text-[#6B6B6B]"
+                                >
+                                  <Archive size={13} strokeWidth={1.75} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </AdminCard>
+
+              {/* SPLIT-SCREEN TEMPLATE EDITOR + 600px SANDBOXED IFRAME PREVIEW */}
+              <div className="space-y-3">
+                {/* Mobile Switcher: Preview default */}
+                <div className="flex lg:hidden gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNarrowPaneTab("preview")}
+                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold ${
+                      narrowPaneTab === "preview"
+                        ? "bg-[#ED1C24] text-white"
+                        : "bg-white border border-[#E8E8E8]"
+                    }`}
+                  >
+                    {t.common.preview}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNarrowPaneTab("source")}
+                    className={`flex-1 py-2.5 rounded-[10px] text-xs font-bold ${
+                      narrowPaneTab === "source"
+                        ? "bg-[#ED1C24] text-white"
+                        : "bg-white border border-[#E8E8E8]"
+                    }`}
+                  >
+                    HTML Source
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  {/* Left: HTML Source & Placeholders */}
+                  <AdminCard
+                    className={`lg:col-span-6 space-y-4 ${
+                      narrowPaneTab === "source" ? "block" : "hidden lg:block"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#111111]">
+                          {editingId ? tplForm.name : isRtl ? "قالب جديد" : "New Template"}
+                        </h3>
+                        <p className="text-xs text-[#6B6B6B]">{tplForm.key}</p>
+                      </div>
+                      <div className="flex rounded-[8px] border border-[#E8E8E8] overflow-hidden text-xs font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setEditorLang("ar")}
+                          className={`px-3 py-1.5 ${
+                            editorLang === "ar" ? "bg-[#ED1C24] text-white" : "bg-white"
+                          }`}
+                        >
+                          AR
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditorLang("en")}
+                          className={`px-3 py-1.5 ${
+                            editorLang === "en" ? "bg-[#ED1C24] text-white" : "bg-white"
+                          }`}
+                        >
+                          EN
+                        </button>
+                      </div>
+                    </div>
+
+                    {!editingId && (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Key *</label>
+                          <input
+                            type="text"
+                            value={tplForm.key}
+                            onChange={(e) => setTplForm({ ...tplForm, key: e.target.value })}
+                            className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[8px] text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">Display Name *</label>
+                          <input
+                            type="text"
+                            value={tplForm.name}
+                            onChange={(e) => setTplForm({ ...tplForm, name: e.target.value })}
+                            className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[8px] text-xs"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        {editorLang === "ar" ? "عنوان الرسالة (AR)" : "Subject (EN)"}
+                      </label>
+                      <input
+                        type="text"
+                        dir={editorLang === "ar" ? "rtl" : "ltr"}
+                        value={editorLang === "ar" ? tplForm.subjectAr : tplForm.subjectEn}
+                        onChange={(e) =>
+                          setTplForm(
+                            editorLang === "ar"
+                              ? { ...tplForm, subjectAr: e.target.value }
+                              : { ...tplForm, subjectEn: e.target.value }
+                          )
+                        }
+                        className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-sm"
+                      />
+                    </div>
+
+                    {/* Placeholder Chips */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold uppercase text-[#6B6B6B]">
+                        {isRtl ? "المتغيرات المتاحة (اضغط للإدراج)" : "Declared Placeholders"}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {["fullName", "customerName", "orderNumber", "totalAmount", "paymentMethod", "unsubscribeUrl"].map(
+                          (ph) => (
+                            <button
+                              key={ph}
+                              type="button"
+                              onClick={() => {
+                                const snippet = `{{${ph}}}`;
+                                const nextPls = tplForm.placeholders.includes(ph)
+                                  ? tplForm.placeholders
+                                  : [...tplForm.placeholders, ph];
+                                setTplForm((prev) =>
+                                  editorLang === "ar"
+                                    ? { ...prev, placeholders: nextPls, bodyAr: `${prev.bodyAr}${snippet}` }
+                                    : { ...prev, placeholders: nextPls, bodyEn: `${prev.bodyEn}${snippet}` }
+                                );
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E8E8E8] hover:border-[#ED1C24] text-[11px] font-semibold"
+                              dir="ltr"
+                            >
+                              {`{{${ph}}}`}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-[#111111] mb-1">
+                        {editorLang === "ar" ? "محتوى HTML (AR)" : "HTML Body (EN)"}
+                      </label>
+                      <textarea
+                        rows={11}
+                        dir="ltr"
+                        value={editorLang === "ar" ? tplForm.bodyAr : tplForm.bodyEn}
+                        onChange={(e) =>
+                          setTplForm(
+                            editorLang === "ar"
+                              ? { ...tplForm, bodyAr: e.target.value }
+                              : { ...tplForm, bodyEn: e.target.value }
+                          )
+                        }
+                        className="w-full px-3 py-2.5 border border-[#E8E8E8] rounded-[10px] text-xs font-mono bg-[#FAFAFA]"
+                      />
+                    </div>
+
+                    {/* Editable Sample Placeholder Values */}
+                    <div className="bg-[#FAFAFA] border border-[#E8E8E8] rounded-xl p-3 space-y-2">
+                      <p className="text-[11px] font-bold uppercase text-[#6B6B6B]">
+                        {isRtl ? "قيم تجريبية للمعاينة" : "Editable Sample Placeholder Values"}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {["fullName", "orderNumber", "totalAmount", "date"].map((k) => (
+                          <div key={k}>
+                            <label className="text-[10px] text-[#6B6B6B] block">{k}</label>
+                            <input
+                              type="text"
+                              value={sampleVars[k] || ""}
+                              onChange={(e) =>
+                                setSampleVars((prev) => ({ ...prev, [k]: e.target.value }))
+                              }
+                              className="w-full px-2 py-1 border border-[#E8E8E8] bg-white rounded text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Validation Errors */}
+                    {!liveValidation.valid && (
+                      <div className="border border-[#ED1C24] rounded-xl p-3 space-y-1 text-xs text-[#ED1C24]">
+                        {liveValidation.errors.map((err, i) => (
+                          <div key={i} className="flex items-start gap-2 font-semibold">
+                            <AlertTriangle size={14} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                            <span>{err}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {canEdit && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E8E8E8]">
+                        <button
+                          type="button"
+                          disabled={sendingTest}
+                          onClick={handleSendTestToMyself}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#E8E8E8] bg-white hover:bg-[#FAFAFA] text-xs font-semibold min-h-[42px]"
+                        >
+                          <Mail size={14} strokeWidth={1.75} />
+                          <span>
+                            {sendingTest
+                              ? "..."
+                              : isRtl
+                              ? `إرسال تجربة إلى ${user.email}`
+                              : "Send test to myself"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={savingTemplate || !liveValidation.valid}
+                          onClick={handleSaveTemplate}
+                          className="px-5 py-2.5 bg-[#ED1C24] hover:bg-[#D3161D] text-white rounded-[10px] text-xs font-semibold disabled:opacity-40 min-h-[42px]"
+                        >
+                          {savingTemplate ? t.common.saving : t.common.save}
+                        </button>
+                      </div>
+                    )}
+                  </AdminCard>
+
+                  {/* Right: Sandboxed Live Rendered Preview */}
+                  <AdminCard
+                    className={`lg:col-span-6 space-y-3 ${
+                      narrowPaneTab === "preview" ? "block" : "hidden lg:block"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-3">
+                      <span className="text-xs font-bold uppercase text-[#6B6B6B]">
+                        {isRtl ? "معاينة حية معزولة" : "Sandboxed Live Preview"} (600px)
+                      </span>
+                      <div className="flex items-center gap-1 border border-[#E8E8E8] rounded-[8px] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDevice("desktop")}
+                          className={`p-1.5 rounded-[6px] ${
+                            previewDevice === "desktop" ? "bg-[#ED1C24] text-white" : "text-[#6B6B6B]"
+                          }`}
+                          title="Desktop 600px"
+                        >
+                          <Monitor size={15} strokeWidth={1.75} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDevice("mobile")}
+                          className={`p-1.5 rounded-[6px] ${
+                            previewDevice === "mobile" ? "bg-[#ED1C24] text-white" : "text-[#6B6B6B]"
+                          }`}
+                          title="Mobile 375px"
+                        >
+                          <Smartphone size={15} strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Mock Inbox Row */}
+                    <div className="bg-[#FAFAFA] border border-[#E8E8E8] rounded-xl p-3 space-y-0.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#111111]">
+                          Sufra &lt;{tplForm.isSystem ? "support@sufra.site" : "hello@sufra.site"}&gt;
+                        </span>
+                        <span className="text-[11px] text-[#6B6B6B]">Just now</span>
+                      </div>
+                      <p className="font-bold text-[#111111]">{debouncedPreview.subject || "—"}</p>
+                    </div>
+
+                    <div className="flex justify-center bg-[#FAFAFA] border border-[#E8E8E8] rounded-xl p-3 overflow-x-auto">
+                      <iframe
+                        sandbox=""
+                        title="Email Live Preview"
+                        srcDoc={debouncedPreview.html}
+                        style={{ width: previewDevice === "mobile" ? "375px" : "600px" }}
+                        className="h-[460px] bg-white border border-[#E8E8E8] rounded-lg max-w-full transition-all"
+                      />
+                    </div>
+                  </AdminCard>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: CAMPAIGN COMPOSER + MANDATORY REVIEW STEP */}
+          {activeTab === "composer" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <AdminCard className="lg:col-span-6 space-y-4">
+                <h2 className="text-base font-bold text-[#111111]">
+                  {isRtl ? "إعداد حملة بريدية" : "Configure Campaign"}
+                </h2>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#111111] mb-1">
+                    {isRtl ? "القالب التسويقي *" : "Marketing Template *"}
+                  </label>
+                  <select
+                    value={campaignTemplateId}
+                    onChange={(e) => {
+                      setCampaignTemplateId(e.target.value);
+                      setDryRunResult(null);
+                    }}
+                    className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
+                  >
+                    {templates
+                      .filter((x) => !x.isSystem)
+                      .map((tpl) => (
+                        <option key={tpl.id} value={tpl.id}>
+                          {tpl.name} ({tpl.key})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#111111] mb-1">
+                    {isRtl ? "الجمهور المستهدف *" : "Audience *"}
+                  </label>
+                  <select
+                    value={audienceType}
+                    onChange={(e) => {
+                      setAudienceType(e.target.value);
+                      setDryRunResult(null);
+                    }}
+                    className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
+                  >
+                    <option value="NEWSLETTER_SUBSCRIBERS">
+                      {isRtl ? "مشتركو النشرة الموافقون" : "Consented Newsletter Subscribers"}
+                    </option>
+                    <option value="ALL_ACTIVE_USERS">
+                      {isRtl ? "جميع العملاء الموافقين" : "All Active Consented Users"}
+                    </option>
+                    <option value="CUSTOMERS_WITH_ORDERS">
+                      {isRtl ? "العملاء أصحاب الطلبات (الموافقون)" : "Consented Customers with Orders"}
+                    </option>
+                    {incomingUserIds && (
+                      <option value="SPECIFIC_USERS">
+                        {isRtl
+                          ? `العملاء المحددون من شاشة المستخدمين (${incomingUserIds.split(",").length})`
+                          : `Selected Users (${incomingUserIds.split(",").length})`}
+                      </option>
+                    )}
+                    {searchParams.get("audience") === "USERS_FILTER" && (
+                      <option value="USERS_FILTER">
+                        {isRtl ? "الشريحة المصفاة من شاشة المستخدمين" : "Filtered Users Segment"}
+                      </option>
+                    )}
+                    <option value="MANUAL_PASTE">
+                      {isRtl ? "لصق قائمة عناوين يدوياً" : "Manual Paste of Email Addresses"}
+                    </option>
+                  </select>
+                </div>
+
+                {audienceType === "MANUAL_PASTE" && (
+                  <div>
+                    <label className="block text-xs font-semibold mb-1">
+                      {isRtl ? "الإيميلات (مفصولة بسطر أو فاصلة)" : "Emails (comma or newline separated)"}
+                    </label>
+                    <textarea
+                      rows={4}
+                      dir="ltr"
+                      value={manualEmails}
+                      onChange={(e) => setManualEmails(e.target.value)}
+                      placeholder="user1@example.com, user2@example.com"
+                      className="w-full px-3 py-2 border border-[#E8E8E8] rounded-[10px] text-xs font-mono"
+                    />
+                  </div>
+                )}
+
+                {canEdit && (
+                  <button
+                    type="button"
+                    disabled={reviewing || !campaignTemplateId}
+                    onClick={handleReviewCampaign}
+                    className="w-full py-3 bg-[#111111] hover:bg-black text-white rounded-[10px] text-sm font-semibold min-h-[44px] disabled:opacity-40"
+                  >
+                    {reviewing
+                      ? "..."
+                      : isRtl
+                      ? "مراجعة الجمهور والمعاينة قبل الإرسال"
+                      : "Review Audience & Preview"}
+                  </button>
+                )}
+              </AdminCard>
+
+              {/* Review Step Panel */}
+              <AdminCard className="lg:col-span-6 space-y-4">
+                <h2 className="text-base font-bold text-[#111111]">
+                  {isRtl ? "خطوة المراجعة والتأكيد" : "Review & Confirm Step"}
+                </h2>
+                {!dryRunResult ? (
+                  <p className="text-xs text-[#6B6B6B] py-6">
+                    {isRtl
+                      ? "اضغط على مراجعة الجمهور لعرض العدد الفعلي للمستلمين وأول 3 أسماء ومعاينة الرسالة."
+                      : "Click Review Audience to verify recipient count, sample recipients, and rendered HTML."}
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="bg-[#FAFAFA] border border-[#E8E8E8] rounded-xl p-4 space-y-2 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-[#6B6B6B]">{isRtl ? "عدد المستلمين المؤهلين:" : "Eligible Recipients:"}</span>
+                        <span className="font-extrabold text-[#ED1C24] tabular-nums">
+                          {formatNumberLatin(dryRunResult.recipientCount, 0)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#6B6B6B]">{isRtl ? "عنوان الرسالة:" : "Subject:"}</span>{" "}
+                        <span className="font-bold">{dryRunResult.previewSubject}</span>
+                      </div>
+                      {dryRunResult.firstThreeRecipients.length > 0 && (
+                        <div className="pt-2 border-t border-[#E8E8E8]">
+                          <p className="font-bold text-[#6B6B6B] mb-1">
+                            {isRtl ? "أول 3 مستلمين:" : "First 3 recipients:"}
+                          </p>
+                          {dryRunResult.firstThreeRecipients.map((r, i) => (
+                            <p key={i}>
+                              {r.fullName} — <span dir="ltr">{r.email}</span> ({r.locale})
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <iframe
+                      sandbox=""
+                      title="Campaign Review Preview"
+                      srcDoc={dryRunResult.previewHtml}
+                      className="w-full h-64 border border-[#E8E8E8] rounded-xl bg-white"
+                    />
+
+                    <button
+                      type="button"
+                      disabled={sendingCampaign || dryRunResult.recipientCount === 0}
+                      onClick={handleConfirmSendCampaign}
+                      className="w-full py-3 bg-[#ED1C24] hover:bg-[#D3161D] text-white rounded-[10px] text-sm font-semibold min-h-[44px] disabled:opacity-40"
+                    >
+                      {sendingCampaign
+                        ? isRtl
+                          ? "جاري الإرسال..."
+                          : "Dispatching queued campaign..."
+                        : isRtl
+                        ? `تأكيد وإرسال إلى ${dryRunResult.recipientCount} مستلم`
+                        : `Confirm & Send to ${dryRunResult.recipientCount} Recipients`}
+                    </button>
+                  </div>
+                )}
+              </AdminCard>
+            </div>
+          )}
+
+          {/* TAB 3: DELIVERY LOG */}
+          {activeTab === "history" && (
+            <div className="space-y-4">
+              <AdminCard className="p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="search"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder={isRtl ? "ابحث بالإيميل أو القالب..." : "Search email or template..."}
+                    className="h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm w-60"
+                  />
+                  <select
+                    value={logStatus}
+                    onChange={(e) => setLogStatus(e.target.value)}
+                    className="h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
+                  >
+                    <option value="">{t.common.all}</option>
+                    <option value="SENT">{t.statuses.SENT}</option>
+                    <option value="FAILED">{t.statuses.FAILED}</option>
+                    <option value="QUEUED">{t.statuses.QUEUED}</option>
+                    <option value="BOUNCED">{t.statuses.BOUNCED}</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={loadTemplatesAndLogs}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#E8E8E8] text-xs font-semibold"
+                  >
+                    <RefreshCw size={14} strokeWidth={1.75} />
+                    <span>{isRtl ? "تحديث" : "Refresh"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.open("/api/v1/admin/emails/sent?export=csv", "_blank")}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#E8E8E8] text-xs font-semibold"
+                  >
+                    <Download size={14} strokeWidth={1.75} />
+                    <span>{t.common.exportCsv}</span>
+                  </button>
+                </div>
+              </AdminCard>
+
+              <AdminCard noPadding className="overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start border-collapse text-[13px]">
+                    <thead>
+                      <tr className="bg-[#FAFAFA] border-b border-[#E8E8E8] text-[11px] font-bold uppercase text-[#6B6B6B]">
+                        <th className="px-4 py-3 text-start">{isRtl ? "المستلم" : "Recipient"}</th>
+                        <th className="px-4 py-3 text-start">{isRtl ? "القالب والعنوان" : "Template & Subject"}</th>
+                        <th className="px-4 py-3 text-start">{isRtl ? "المصدر" : "Audience"}</th>
+                        <th className="px-4 py-3 text-start">{isRtl ? "بواسطة" : "Triggered By"}</th>
+                        <th className="px-4 py-3 text-start">{t.common.status}</th>
+                        <th className="px-4 py-3 text-start">{t.overview.time}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8E8E8]">
+                      {logs.map((l) => (
+                        <tr key={l.id} className="hover:bg-[#FAFAFA]">
+                          <td className="px-4 py-3 font-semibold text-[#111111]" dir="ltr">
+                            {l.recipientEmail}
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-bold text-[#111111]">{l.subject}</p>
+                            <p className="text-xs text-[#6B6B6B]">{l.template.name}</p>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#6B6B6B]">{l.audienceSource}</td>
+                          <td className="px-4 py-3 text-xs text-[#6B6B6B]">{l.adminTriggeredBy}</td>
+                          <td className="px-4 py-3">
+                            <StatusChip label={l.status} tone={resolveOrderTone(l.status)} />
+                            {l.error && (
+                              <p className="text-[11px] text-[#ED1C24] mt-0.5 max-w-xs truncate">
+                                {l.error}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#6B6B6B] whitespace-nowrap">
+                            {formatCairoDateTime(l.sentAt || l.createdAt, locale)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </AdminCard>
+            </div>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+export default function AdminEmailsPage() {
+  return (
+    <Suspense fallback={<TableSkeleton rows={5} cols={6} />}>
+      <AdminEmailsInner />
+    </Suspense>
   );
 }

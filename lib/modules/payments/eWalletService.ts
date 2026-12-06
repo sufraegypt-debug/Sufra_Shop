@@ -2,6 +2,13 @@ import { prisma } from "@/lib/db/prisma";
 import { uploadImageToCloudinary } from "@/lib/modules/products/cloudinaryService";
 import { OrderStatus, PaymentStatus, PaymentMethod } from "@prisma/client";
 import { sendTransactionalPushNotification } from "@/lib/modules/notifications/pushService";
+import {
+  deductOrderStockTransactional,
+  releaseOrderStockTransactional,
+  type OrderLineStockInput,
+  type SnapshotIngredientLine,
+} from "@/lib/modules/orders/stockService";
+import { logAdminAudit } from "@/lib/modules/admin/auditService";
 
 function generateOrderNumber(): string {
   const timestamp = Date.now().toString().slice(-4);
@@ -213,7 +220,12 @@ export async function getPendingEWalletVerifications() {
   });
 }
 
-export async function verifyEWalletPayment(paymentId: string, action: "APPROVE" | "REJECT", rejectionReason?: string) {
+export async function verifyEWalletPayment(
+  paymentId: string,
+  action: "APPROVE" | "REJECT",
+  rejectionReason?: string,
+  actor?: { userId: string; fullName: string; req?: Request }
+) {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
     include: {
@@ -223,7 +235,7 @@ export async function verifyEWalletPayment(paymentId: string, action: "APPROVE" 
             include: {
               product: {
                 include: {
-                  ingredients: true,
+                  ingredients: { include: { ingredient: true } },
                 },
               },
             },
@@ -241,65 +253,116 @@ export async function verifyEWalletPayment(paymentId: string, action: "APPROVE" 
     throw new Error("PAYMENT_ALREADY_PROCESSED");
   }
 
+  if (action === "REJECT" && (!rejectionReason || rejectionReason.trim().length < 2)) {
+    throw new Error("REJECTION_REASON_REQUIRED");
+  }
+
   const order = payment.order;
 
   if (action === "APPROVE") {
-    return await prisma.$transaction(async (tx) => {
-      // 1. Move Order status to CONFIRMED and paymentStatus to PAID
+    const updated = await prisma.$transaction(async (tx) => {
+      const timeline = Array.isArray(order.statusTimeline) ? [...order.statusTimeline] : [];
+      timeline.push({
+        status: OrderStatus.CONFIRMED,
+        changedAt: new Date().toISOString(),
+        changedById: actor?.userId || null,
+        changedByName: actor?.fullName || "Admin",
+        note: "E-wallet transfer approved",
+      });
+
       const updatedOrder = await tx.order.update({
         where: { id: order.id },
         data: {
           status: OrderStatus.CONFIRMED,
           paymentStatus: PaymentStatus.PAID,
+          lastUpdatedById: actor?.userId || null,
+          statusTimeline: timeline as object[],
         },
       });
 
-      // 2. Move Payment status to PAID
       await tx.payment.update({
         where: { id: paymentId },
         data: {
           status: PaymentStatus.PAID,
           paidAt: new Date(),
+          reviewedById: actor?.userId || null,
+          reviewedAt: new Date(),
         },
       });
 
-      // 3. Atomically decrement stock
-      for (const item of order.items) {
-        for (const pi of item.product.ingredients) {
-          if (pi.isRequired) {
-            const requiredAmount = Number(pi.quantity) * item.quantity;
-            await tx.ingredient.update({
-              where: { id: pi.ingredientId },
-              data: {
-                stockQuantity: {
-                  decrement: requiredAmount,
-                },
-              },
-            });
-          }
+      // Transactional row-locked stock deduction (using order snapshot or recipe ingredients)
+      const stockInputs: OrderLineStockInput[] = order.items.map((item) => {
+        const snap = Array.isArray(item.ingredientsSnapshot)
+          ? (item.ingredientsSnapshot as unknown as SnapshotIngredientLine[])
+          : [];
+        if (snap.length > 0) {
+          return {
+            orderItemId: item.id,
+            orderQuantity: item.quantity,
+            ingredients: snap.map((s) => ({
+              ingredientId: s.ingredientId,
+              name: s.nameEn || s.ingredientId,
+              perItemQuantity: s.quantity,
+            })),
+          };
         }
-      }
+        return {
+          orderItemId: item.id,
+          orderQuantity: item.quantity,
+          ingredients: item.product.ingredients
+            .filter((pi) => pi.isRequired)
+            .map((pi) => ({
+              ingredientId: pi.ingredientId,
+              name: pi.ingredient.name,
+              perItemQuantity: Number(pi.quantity),
+            })),
+        };
+      });
 
-      // 4. Trigger Web Push Notification to customer
-      try {
-        await sendTransactionalPushNotification("E_WALLET_APPROVED", order.userId, {
-          orderNumber: order.orderNumber,
-          total: Number(order.total).toFixed(2),
-        });
-      } catch (err) {
-        console.error("Error sending push notification on approve:", err);
-      }
-
+      await deductOrderStockTransactional(tx, order.id, stockInputs, actor?.userId);
       return updatedOrder;
     });
+
+    await logAdminAudit({
+      adminUserId: actor?.userId || null,
+      adminName: actor?.fullName || "Admin",
+      action: "WALLET_PAYMENT_APPROVE",
+      entityType: "PAYMENT",
+      entityId: paymentId,
+      beforeJson: { paymentStatus: payment.status, orderStatus: order.status },
+      afterJson: { paymentStatus: "PAID", orderStatus: "CONFIRMED", orderNumber: order.orderNumber },
+      req: actor?.req,
+    });
+
+    try {
+      await sendTransactionalPushNotification("E_WALLET_APPROVED", order.userId, {
+        orderNumber: order.orderNumber,
+        total: Number(order.total).toFixed(2),
+      });
+    } catch (err) {
+      console.error("Error sending push notification on approve:", err);
+    }
+
+    return updated;
   } else {
-    // REJECT
-    return await prisma.$transaction(async (tx) => {
+    const cleanReason = (rejectionReason || "").trim();
+    const updated = await prisma.$transaction(async (tx) => {
+      const timeline = Array.isArray(order.statusTimeline) ? [...order.statusTimeline] : [];
+      timeline.push({
+        status: OrderStatus.CANCELLED,
+        changedAt: new Date().toISOString(),
+        changedById: actor?.userId || null,
+        changedByName: actor?.fullName || "Admin",
+        note: `E-wallet rejected: ${cleanReason}`,
+      });
+
       const updatedOrder = await tx.order.update({
         where: { id: order.id },
         data: {
           status: OrderStatus.CANCELLED,
           paymentStatus: PaymentStatus.FAILED,
+          lastUpdatedById: actor?.userId || null,
+          statusTimeline: timeline as object[],
         },
       });
 
@@ -307,20 +370,40 @@ export async function verifyEWalletPayment(paymentId: string, action: "APPROVE" 
         where: { id: paymentId },
         data: {
           status: PaymentStatus.FAILED,
+          rejectionReason: cleanReason,
+          reviewedById: actor?.userId || null,
+          reviewedAt: new Date(),
         },
       });
 
-      // Trigger Web Push Notification to customer
-      try {
-        await sendTransactionalPushNotification("E_WALLET_REJECTED", order.userId, {
-          orderNumber: order.orderNumber,
-          reason: rejectionReason || "Transfer verification failed.",
-        });
-      } catch (err) {
-        console.error("Error sending push notification on reject:", err);
-      }
-
+      await releaseOrderStockTransactional(tx, order.id, "ORDER_CANCEL_RELEASE", actor?.userId);
       return updatedOrder;
     });
+
+    await logAdminAudit({
+      adminUserId: actor?.userId || null,
+      adminName: actor?.fullName || "Admin",
+      action: "WALLET_PAYMENT_REJECT",
+      entityType: "PAYMENT",
+      entityId: paymentId,
+      beforeJson: { paymentStatus: payment.status, orderStatus: order.status },
+      afterJson: {
+        paymentStatus: "FAILED",
+        orderStatus: "CANCELLED",
+        rejectionReason: cleanReason,
+      },
+      req: actor?.req,
+    });
+
+    try {
+      await sendTransactionalPushNotification("E_WALLET_REJECTED", order.userId, {
+        orderNumber: order.orderNumber,
+        reason: cleanReason,
+      });
+    } catch (err) {
+      console.error("Error sending push notification on reject:", err);
+    }
+
+    return updated;
   }
 }

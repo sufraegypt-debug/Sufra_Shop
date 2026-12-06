@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { Lock, X } from "lucide-react";
 
 interface AdminReAuthModalProps {
   isOpen: boolean;
@@ -36,8 +37,9 @@ export default function AdminReAuthModal({
     try {
       await onConfirm(password);
       setPassword("");
-    } catch (err: any) {
-      setInternalError(err.message || "Invalid password.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Invalid password.";
+      setInternalError(msg);
     }
   };
 
@@ -50,27 +52,39 @@ export default function AdminReAuthModal({
   const activeError = error || internalError;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-red-100">
-        <div className="flex items-center space-x-3 text-red-600 border-b border-gray-100 pb-3">
-          <span className="text-2xl">🔒</span>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">{title}</h3>
-            <p className="text-xs text-gray-500">Security Check</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-[#E8E8E8]">
+        <div className="flex items-start justify-between border-b border-[#E8E8E8] pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-[10px] bg-[#ED1C24]/10 text-[#ED1C24] flex items-center justify-center shrink-0">
+              <Lock size={18} strokeWidth={1.75} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[#111111]">{title}</h3>
+              <p className="text-xs text-[#6B6B6B]">Security Check</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close"
+            className="w-8 h-8 rounded-[10px] flex items-center justify-center text-[#6B6B6B] hover:bg-[#FAFAFA] hover:text-[#111111] transition-colors"
+          >
+            <X size={18} strokeWidth={1.75} />
+          </button>
         </div>
 
-        <p className="text-sm text-gray-600 font-medium leading-relaxed">{actionDescription}</p>
+        <p className="text-sm text-[#6B6B6B] leading-relaxed">{actionDescription}</p>
 
         {activeError && (
-          <div className="bg-red-50 text-red-700 p-3 rounded-lg text-xs font-semibold border border-red-200">
+          <div className="bg-white text-[#ED1C24] p-3 rounded-[10px] text-xs font-semibold border border-[#ED1C24]">
             {activeError}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
+            <label className="block text-xs font-semibold text-[#111111] uppercase mb-1.5">
               Admin Password *
             </label>
             <input
@@ -80,22 +94,22 @@ export default function AdminReAuthModal({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your admin password"
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#E52829]"
+              className="w-full px-3.5 py-2.5 border border-[#E8E8E8] rounded-[10px] text-sm text-[#111111] bg-white focus:outline-none focus:border-[#ED1C24]"
             />
           </div>
 
-          <div className="flex justify-end space-x-3 pt-3 border-t border-gray-100">
+          <div className="flex justify-end gap-3 pt-3 border-t border-[#E8E8E8]">
             <button
               type="button"
               onClick={handleClose}
-              className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+              className="px-4 py-2 border border-[#E8E8E8] bg-white rounded-[10px] text-sm font-semibold text-[#111111] hover:bg-[#FAFAFA] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-4 py-2 bg-[#E52829] text-white rounded-lg text-sm font-semibold hover:bg-red-700 disabled:opacity-50 transition-colors shadow-xs"
+              className="px-4 py-2 bg-[#ED1C24] text-white rounded-[10px] text-sm font-semibold hover:bg-[#D3161D] disabled:opacity-50 transition-colors"
             >
               {loading ? "Verifying..." : "Confirm & Execute"}
             </button>

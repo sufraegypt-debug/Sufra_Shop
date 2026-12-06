@@ -17,7 +17,7 @@ export default function BannerSection({ locale = "en", dict }: BannerSectionProp
 
   const title = dict?.bannerTitle ?? (isRtl ? "اضغط وسوّي عشاءك" : "Tap + Click\nDinner is Solved");
   const subtitle = isRtl
-    ? "قول وداعاً لتخطيط الوجبات والتسوق المتعب."
+    ? "كل مكونات الأكلة جاهزة وانت بس تسوّي"
     : "Say goodbye to stressful meal planning and grocery shopping.";
   const cta = dict?.heroCta ?? (isRtl ? "ابدأ الطبخ" : "Start Cooking");
 
@@ -37,7 +37,7 @@ export default function BannerSection({ locale = "en", dict }: BannerSectionProp
           <Image src={sufraicon} alt="Sufra Icon" className="absolute -bottom-4 end-0 w-32 h-26 md:w-48 md:h-40 transform -rotate-5 pointer-events-none" />
 
           <h2 className="text-3xl sm:text-4xl lg:text-[40px] font-black text-[#EC1C24] leading-[1.15] tracking-tight mb-4 whitespace-pre-line">
-            {isRtl ? "اضغط وسوّي عشاءك" : title.split("\n").map((line, i) => (
+            {isRtl ? "مش محتاج تخطط ولا تنزل السوق" : title.split("\n").map((line, i) => (
               <React.Fragment key={i}>{line}{i === 0 && <br />}</React.Fragment>
             ))}
           </h2>
