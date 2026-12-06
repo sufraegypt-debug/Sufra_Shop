@@ -34,12 +34,6 @@ export default async function LocaleAboutPage({
   const isAr = locale === "ar";
   const prefix = isAr ? "/ar" : "/en";
 
-  const todo = (text: string) => (
-    <span className="inline-block rounded-xl border border-[#FFEB3B] bg-[#FFEB3B]/25 px-3 py-1.5 text-xs font-bold text-[#111111]">
-      [TODO: {text}]
-    </span>
-  );
-
   return (
     <main className="flex-1 w-full bg-white">
       {/* Hero */}
@@ -165,10 +159,6 @@ export default async function LocaleAboutPage({
             ? "بنوصّل حالياً في الإسكندرية، في تشغيل تجريبي بمنطقة توصيل محدودة."
             : "We currently deliver in Alexandria, with pilot runs over a limited delivery area."}
         </p>
-        <div className="flex flex-wrap gap-2">
-          {todo(isAr ? "مصاريف التوصيل بالظبط" : "exact delivery fee")}
-          {todo(isAr ? "مواعيد قفل الطلبات" : "order cutoff times")}
-        </div>
       </section>
 
       {/* Contact */}
@@ -189,9 +179,6 @@ export default async function LocaleAboutPage({
             hello@sufra.site
           </a>
         </p>
-        <div className="flex flex-wrap gap-2">
-          {todo(isAr ? "رقم تليفون الدعم" : "support phone number")}
-        </div>
       </section>
 
       {/* CTA */}
