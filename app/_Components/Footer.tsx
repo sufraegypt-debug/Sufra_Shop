@@ -112,6 +112,11 @@ export default function Footer({ locale = "en", dict }: FooterProps) {
                 </Link>
               </li>
               <li>
+                <Link href={`${prefix}/about`} className="hover:opacity-80 transition-opacity">
+                  {isRtl ? "عن سفرة" : "About Sufra"}
+                </Link>
+              </li>
+              <li>
                 <Link href={`${prefix}/faq`} className="hover:opacity-80 transition-opacity">
                   {isRtl ? "الأسئلة الشائعة" : "FAQ"}
                 </Link>
