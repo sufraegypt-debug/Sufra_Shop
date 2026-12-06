@@ -4,29 +4,31 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import MenuCardImage from "@/app/_Components/MenuCardImage";
 import type { Locale } from "@/lib/i18n.shared";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface Product {
   id: string;
   name: string;
-  nameAr?: string;
+  nameAr?: string | null;
   slug: string;
-  shortDescription?: string;
-  shortDescriptionAr?: string;
-  description?: string;
+  shortDescription?: string | null;
+  shortDescriptionAr?: string | null;
+  description?: string | null;
   basePrice: number;
   discountedPrice: number;
-  discountBadge?: string;
-  imageUrl?: string;
+  discountBadge?: string | null;
+  imageUrl?: string | null;
 }
 
 interface MenuSectionProps {
   locale?: Locale;
   dict?: Record<string, string>;
+  initialProducts?: Product[];
 }
 
-export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function MenuSection({ locale = "en", dict, initialProducts }: MenuSectionProps) {
+  const [products, setProducts] = useState<Product[]>(initialProducts ?? []);
+  const [loading, setLoading] = useState(initialProducts === undefined);
   const [toast, setToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
@@ -46,6 +48,7 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
   };
 
   useEffect(() => {
+    if (initialProducts !== undefined) return;
     async function fetchFeaturedProducts() {
       try {
         setLoading(true);
@@ -67,7 +70,7 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
       }
     }
     fetchFeaturedProducts();
-  }, []);
+  }, [initialProducts]);
 
   const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
@@ -82,6 +85,10 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
       if (res.ok && json.success) {
         const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        trackEvent({
+          name: "add_to_cart",
+          params: { locale, productId: product.id, productName: displayName(product) },
+        });
         setToast({
           itemName: displayName(product),
           message: t.addedToCart,
@@ -184,10 +191,10 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
                 <Link href={`${prefix}/products/${item.slug}`} className="block">
                   <MenuCardImage
                     imageUrl={item.imageUrl}
-                    altText={item.nameAr || item.name}
+                    altText={isRtl ? (item.nameAr || item.name) : item.name}
                     placeholderName={displayName(item)}
                     bgVariant={bgVariant}
-                    badgeText={item.discountBadge}
+                    badgeText={item.discountBadge || undefined}
                     badgeVariant={badgeBg}
                     priority={index < 2}
                     sizes="(max-width: 768px) 280px, (max-width: 1024px) 50vw, 25vw"

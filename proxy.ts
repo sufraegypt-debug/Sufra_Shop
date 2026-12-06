@@ -13,6 +13,27 @@ const ALLOWED_ORIGINS = [
   "http://localhost:3000",
 ];
 
+const KNOWN_BARE_ROUTES = new Set([
+  "menu",
+  "cart",
+  "payment",
+  "login",
+  "signup",
+  "how-it-works",
+  "sustainability",
+  "partnerships",
+  "founders",
+  "terms",
+  "plans",
+  "products",
+  "faq",
+  "contact",
+  "category",
+  "delivery",
+  "guides",
+  "subscription",
+]);
+
 function getPreferredLocale(req: NextRequest): "en" | "ar" {
   const cookieLocale = req.cookies.get("NEXT_LOCALE")?.value;
   if (cookieLocale === "ar" || cookieLocale === "en") {
@@ -21,10 +42,10 @@ function getPreferredLocale(req: NextRequest): "en" | "ar" {
 
   const acceptLanguage = req.headers.get("accept-language") || "";
   const primary = acceptLanguage.split(",")[0]?.trim().toLowerCase() || "";
-  if (primary.startsWith("ar")) {
-    return "ar";
+  if (primary.startsWith("en")) {
+    return "en";
   }
-  return "en";
+  return "ar";
 }
 
 function handleApiRequest(req: NextRequest, pathname: string): NextResponse {
@@ -118,59 +139,89 @@ function handleApiRequest(req: NextRequest, pathname: string): NextResponse {
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const hostHeader = req.headers.get("host")?.toLowerCase() || "";
+  const isWww = hostHeader === "www.sufra.site";
 
-  // Canonicalize www.sufra.site -> sufra.site so cookies and Google OAuth stay on one host
-  if (hostHeader === "www.sufra.site") {
-    return NextResponse.redirect(new URL(`https://sufra.site${pathname}${search}`), 308);
-  }
+  const redirect308 = (targetPath: string) => {
+    const dest = isWww
+      ? new URL(`https://sufra.site${targetPath}${search}`)
+      : new URL(`${targetPath}${search}`, req.url);
+    return NextResponse.redirect(dest, 308);
+  };
 
-  // API CORS & rate limiting
+  // API CORS & rate limiting (preserve exact path case on API routes)
   if (pathname.startsWith("/api")) {
+    if (isWww) {
+      return redirect308(pathname);
+    }
     return handleApiRequest(req, pathname);
   }
 
-  // Legacy /admin/login -> unified normal login
-  if (pathname === "/admin/login") {
+  // Strip trailing slashes & normalize uppercase path segments in a single pass
+  const noTrailing = pathname.length > 1 ? pathname.replace(/\/+$/, "") : "/";
+  const lower = noTrailing.toLowerCase();
+
+  // Legacy /admin/login -> unified localized login
+  if (lower === "/admin/login") {
     const preferred = getPreferredLocale(req);
     const reason = req.nextUrl.searchParams.get("reason");
-    const target = new URL(`/${preferred}/login`, req.url);
+    const target = isWww
+      ? new URL(`https://sufra.site/${preferred}/login`)
+      : new URL(`/${preferred}/login`, req.url);
     target.searchParams.set("next", "/admin");
     if (reason) target.searchParams.set("reason", reason);
-    return NextResponse.redirect(target);
+    return NextResponse.redirect(target, 307);
   }
 
   // Admin portal stays outside [lang]
-  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+  if (lower === "/admin" || lower.startsWith("/admin/")) {
+    if (isWww || pathname !== lower) {
+      return redirect308(lower);
+    }
     return NextResponse.next();
   }
 
-  // Root / -> preferred locale (/en or /ar)
-  if (pathname === "/") {
-    const preferred = getPreferredLocale(req);
-    return NextResponse.redirect(new URL(`/${preferred}${search}`, req.url));
+  // Bare root "/" -> permanent 308 to default locale /ar (matches x-default)
+  if (lower === "/") {
+    return redirect308("/ar");
   }
 
-  // Normalize case-insensitive, region-tagged, or unsupported locale first segments
-  const segments = pathname.split("/");
+  const segments = lower.split("/");
   const firstSegment = segments[1] || "";
+  const restLower = segments.length > 2 ? `/${segments.slice(2).join("/")}` : "";
 
+  // Legacy /subscription -> /ar/plans in one hop
+  if (firstSegment === "subscription") {
+    return redirect308("/ar/plans");
+  }
+
+  // Known bare root routes without locale prefix -> /ar/... with 308
+  if (KNOWN_BARE_ROUTES.has(firstSegment)) {
+    return redirect308(`/ar${lower}`);
+  }
+
+  // Normalize region-tagged or foreign locale segments -> canonical /en or /ar
   if (firstSegment !== "en" && firstSegment !== "ar") {
-    const restPath = segments.length > 2 ? `/${segments.slice(2).join("/")}` : "";
-
     if (/^en(-[a-z0-9]+)?$/i.test(firstSegment)) {
-      return NextResponse.redirect(new URL(`/en${restPath}${search}`, req.url));
+      return redirect308(`/en${restLower}`);
     }
 
     if (/^ar(-[a-z0-9]+)?$/i.test(firstSegment)) {
-      return NextResponse.redirect(new URL(`/ar${restPath}${search}`, req.url));
+      return redirect308(`/ar${restLower}`);
     }
 
     if (
       /^[a-z]{2}-[a-z]{2,4}$/i.test(firstSegment) ||
       /^(fr|de|es|it|pt|ru|tr|zh|ja|ko)$/i.test(firstSegment)
     ) {
-      return NextResponse.redirect(new URL(`/en${restPath}${search}`, req.url));
+      return redirect308(`/en${restLower}`);
     }
+  } else if (pathname !== lower || isWww) {
+    // Strip trailing slash and lowercase any /EN, /en/Menu, /en/menu/ variants in one 308 hop
+    return redirect308(lower);
+  }
+
+  if (isWww) {
+    return redirect308(pathname);
   }
 
   return NextResponse.next();
@@ -178,6 +229,6 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|sw.js|manifest.json|.*\\..*).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|llms.txt|sw.js|manifest.json|.*\\..*).*)",
   ],
 };

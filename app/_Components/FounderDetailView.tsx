@@ -9,16 +9,23 @@ interface FounderDetailViewProps {
   founderId?: string;
   locale?: "en" | "ar";
   dict?: Record<string, string>;
+  initialFounder?: Founder | null;
 }
 
-export default function FounderDetailView({ founderId, locale = "en", dict }: FounderDetailViewProps) {
-  const [founder, setFounder] = useState<Founder | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+export default function FounderDetailView({
+  founderId,
+  locale = "en",
+  dict,
+  initialFounder,
+}: FounderDetailViewProps) {
+  const [founder, setFounder] = useState<Founder | null>(initialFounder ?? null);
+  const [loading, setLoading] = useState<boolean>(initialFounder === undefined);
   const [error, setError] = useState<string | null>(null);
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
 
   useEffect(() => {
+    if (initialFounder !== undefined) return;
     async function fetchFounderData() {
       setLoading(true);
       setError(null);
@@ -59,7 +66,7 @@ export default function FounderDetailView({ founderId, locale = "en", dict }: Fo
     }
 
     fetchFounderData();
-  }, [founderId]);
+  }, [founderId, initialFounder]);
 
   return (
     <main className="min-h-screen bg-white font-sans text-gray-900 flex flex-col justify-between">

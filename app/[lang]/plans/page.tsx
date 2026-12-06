@@ -20,7 +20,7 @@ export async function generateMetadata({
       (isAr
         ? "استكشف الخطط الأسبوعية ومحفظة سفرة."
         : "Explore Sufra Weekly Plans and Sufra Wallet."),
-    slug: isAr ? "/ar/plans" : "/plans",
+    slug: isAr ? "/ar/plans" : "/en/plans",
     locale: isAr ? "ar" : "en",
   });
 }

@@ -25,12 +25,20 @@ export default function GlobalNotFound() {
         <p className="text-sm text-gray-600 mb-6 max-w-md">
           The page you are looking for does not exist.
         </p>
-        <Link
-          href="/en"
-          className="bg-[#EC1C24] text-white px-7 py-3 rounded-full font-bold hover:bg-[#d0161d] transition-all"
-        >
-          Return Home
-        </Link>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/ar/menu"
+            className="bg-[#EC1C24] text-white px-7 py-3 rounded-full font-bold hover:bg-[#d0161d] transition-all"
+          >
+            تصفح المنيو (عربي)
+          </Link>
+          <Link
+            href="/en/menu"
+            className="bg-white border border-[#EC1C24] text-[#EC1C24] px-7 py-3 rounded-full font-bold hover:bg-red-50 transition-all"
+          >
+            Browse Menu (EN)
+          </Link>
+        </div>
       </body>
     </html>
   );

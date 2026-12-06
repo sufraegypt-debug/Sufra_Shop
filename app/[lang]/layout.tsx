@@ -4,7 +4,11 @@ import Navbar from "../_Components/Navbar";
 import Footer from "../_Components/Footer";
 import { Poppins, Cairo } from "next/font/google";
 import WebPushManager from "../_Components/WebPushManager";
-import { getOrganizationSchema, getWebSiteSchema } from "@/lib/seo/schema";
+import {
+  getOrganizationSchema,
+  getLocalBusinessSchema,
+  getWebSiteSchema,
+} from "@/lib/seo/structuredData";
 import { getDictionary, getLocaleConfig, isValidLocale, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 
@@ -67,7 +71,8 @@ export default async function LangLayout({
   const isRtl = dir === "rtl";
   const dict = await getDictionary(locale);
   const orgSchema = getOrganizationSchema();
-  const websiteSchema = getWebSiteSchema();
+  const localBusinessSchema = getLocalBusinessSchema(locale);
+  const websiteSchema = getWebSiteSchema(locale);
 
   return (
     <html
@@ -84,6 +89,10 @@ export default async function LangLayout({
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgSchema) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
         />
         <script
           type="application/ld+json"

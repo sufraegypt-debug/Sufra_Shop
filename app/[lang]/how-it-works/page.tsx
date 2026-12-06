@@ -3,7 +3,8 @@ import { Metadata } from "next";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
-import { getFAQSchema, getBreadcrumbSchema } from "@/lib/seo/schema";
+import { getFAQSchema, getBreadcrumbSchema } from "@/lib/seo/structuredData";
+import { getLocalizedFaqs } from "@/lib/seo/faqData";
 import StepSection from "../../_Components/StepSection";
 import FAQSection from "../../_Components/FAQSection";
 import StillHungrySection from "../../_Components/StillHungry";
@@ -20,7 +21,7 @@ export async function generateMetadata({
     description: isAr
       ? "اعرف إزاي سفرة بتشتغل: اختار بوكس الوجبة المفضل، استلم المكونات الطازجة جاهزة للطبخ، واطبخ وجبة بيتية في أقل من ٣٠ دقيقة."
       : "Learn how Sufra works: choose your favourite Egyptian meal kit recipes, receive fresh pre-measured ingredients, and cook delicious home meals in under 30 minutes.",
-    slug: isAr ? "/ar/how-it-works" : "/how-it-works",
+    slug: isAr ? "/ar/how-it-works" : "/en/how-it-works",
     locale: lang as Locale,
   });
 }
@@ -37,61 +38,18 @@ export default async function LocaleHowItWorksPage({
   const dict = await getDictionary(locale);
   const isAr = locale === "ar";
 
+  const faqItems = getLocalizedFaqs(locale);
   const faqSchema = getFAQSchema(
-    isAr
-      ? [
-          {
-            question: "إيه هو بوكس الوجبة؟",
-            answer:
-              "بوكس الوجبة بيجيبلك المكونات جاهزة مقاسة مع وصفة خطوة بخطوة، عشان الطبخ في البيت يبقى سهل ومتعة.",
-          },
-          {
-            question: "المكونات بتفضل طازجة لأمتى؟",
-            answer:
-              "المكونات بتتغلف في علب معزولة مع أكياس تبريد عشان تفضل طازجة لحد ٤٨ ساعة بعد التوصيل.",
-          },
-          {
-            question: "أزاي أختار وصفاتي؟",
-            answer:
-              "تقدر تدخل حسابك كل أسبوع، تتصفح المنيو الجديد، تغير وصفاتك أو أحجام التقديم.",
-          },
-          {
-            question: "إزاي بيشتغل الدفع؟",
-            answer:
-              "بندفع بالكاش عند الاستلام، بطاقة، محفظة سفرة، أو تحويل إلكتروني.",
-          },
-        ]
-      : [
-          {
-            question: "What is a meal kit?",
-            answer:
-              "A meal kit provides pre-portioned ingredients and step-by-step recipes delivered right to your door, making home cooking easy and hassle-free.",
-          },
-          {
-            question: "How long will my ingredients stay fresh?",
-            answer:
-              "Our ingredients are packed in insulated boxes with ice packs to stay fresh for up to 48 hours after delivery.",
-          },
-          {
-            question: "How can I select and edit my recipes?",
-            answer:
-              "You can log in to your account weekly to browse our upcoming menu, swap recipes, change portion sizes, or skip a week whenever needed.",
-          },
-          {
-            question: "How does payment work?",
-            answer:
-              "We accept Cash on Delivery, card, Sufra Wallet, or E-Wallet transfer.",
-          },
-        ]
+    faqItems.map(({ question, answer }) => ({ question, answer }))
   );
 
   const breadcrumbSchema = getBreadcrumbSchema([
-    { name: isAr ? "الرئيسية" : "Home", url: isAr ? "/ar" : "/" },
-    { name: isAr ? "إزاي بتشتغل" : "How It Works", url: isAr ? "/ar/how-it-works" : "/how-it-works" },
+    { name: isAr ? "الرئيسية" : "Home", url: isAr ? "/ar" : "/en" },
+    { name: isAr ? "إزاي بتشتغل" : "How It Works", url: isAr ? "/ar/how-it-works" : "/en/how-it-works" },
   ]);
 
   return (
-    <>
+    <main className="flex-1 w-full bg-white">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
@@ -100,9 +58,19 @@ export default async function LocaleHowItWorksPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
+      <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-2 text-center">
+        <h1 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-[#111111] tracking-tight mb-3">
+          {isAr ? "إزاي بوكسات سفرة بتشتغل؟" : "How Sufra Ready-to-Cook Meal Kits Work"}
+        </h1>
+        <p className="text-base sm:text-lg text-gray-600 max-w-2xl mx-auto">
+          {isAr
+            ? "اختار طبختك، استلم المكونات الطازجة مقاسة بالجرام في بوكس معزول، واطبخ في البيت في أقل من ٣٥ دقيقة."
+            : "Pick your dish, receive fresh pre-measured ingredients in an insulated box, and cook authentic Egyptian meals in under 35 minutes."}
+        </p>
+      </section>
       <StepSection locale={locale} dict={dict.howItWorks} />
       <FAQSection locale={locale} dict={dict.howItWorks} />
       <StillHungrySection locale={locale} dict={dict.howItWorks} />
-    </>
+    </main>
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { Locale } from '@/lib/i18n.shared';
+import { getLocalizedFaqs } from '@/lib/seo/faqData';
 
 interface FAQItem {
   id: number;
@@ -12,29 +13,15 @@ interface FAQItem {
 interface FAQSectionProps {
   locale?: Locale;
   dict?: Record<string, string>;
-  /** Custom FAQ items — if not provided, built-in defaults are used */
+  /** Custom FAQ items — if not provided, built-in bilingual FAQs are used */
   items?: FAQItem[];
 }
 
-const defaultFaqsEn: FAQItem[] = [
-  { id: 1, question: 'What is a meal kit?', answer: 'A meal kit provides pre-portioned ingredients and step-by-step recipes delivered right to your door, making home cooking easy and hassle-free.' },
-  { id: 2, question: 'How long will my ingredients stay fresh?', answer: 'Our ingredients are packed in insulated boxes with ice packs to stay fresh for up to 48 hours after delivery. Produce and meats typically last 5–7 days when refrigerated properly.' },
-  { id: 3, question: 'How can I select and edit my recipes?', answer: 'You can log in to your account weekly to browse our upcoming menu, swap recipes, change portion sizes, or skip a week whenever needed.' },
-  { id: 4, question: 'How does payment work?', answer: 'We accept Cash on Delivery, card, Sufra Wallet, or E-Wallet transfer.' },
-];
-
-const defaultFaqsAr: FAQItem[] = [
-  { id: 1, question: 'إيه الي في البوكس؟', answer: 'بوكس الوجبة بيجيبلك المكونات جاهزة علي قدك مع وصفة خطوة بخطوة، عشان الطبخ في البيت يبقى سهل وممتع.' },
-  { id: 2, question: 'المكونات بتفضل طازجة لأمتى؟', answer: 'المكونات بتتغلف في علب معزولة مع أكياس تبريد عشان تفضل طازجة لحد 48 ساعة بعد التوصيل.' },
-  { id: 3, question: 'أزاي أختار بوكسي؟', answer: 'تقدر تدخل حسابك كل أسبوع، تتصفح المنيو الجديد، تغير وصفاتك أو أحجام التقديم.' },
-  { id: 4, question: 'إيه طرق الدفع؟', answer: 'بنقبل الدفع عند الاستلام، بطاقة بنكية، محفظة سفرة، أو تحويل إلكتروني.' },
-];
-
 export default function FAQSection({ locale = "en", dict, items }: FAQSectionProps) {
-  const [openId, setOpenId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(1);
   const isRtl = locale === "ar";
 
-  const faqs = items ?? (isRtl ? defaultFaqsAr : defaultFaqsEn);
+  const faqs = items ?? getLocalizedFaqs(isRtl ? "ar" : "en");
   const sectionTitle = dict?.faqTitle ?? (isRtl ? "أسئلة شائعة" : "Frequently Asked Questions");
 
   return (
@@ -62,11 +49,15 @@ export default function FAQSection({ locale = "en", dict, items }: FAQSectionPro
                   </span>
                 </button>
 
-                {isOpen && (
-                  <div className="pt-2 pb-4 text-gray-600 text-sm sm:text-base leading-relaxed">
-                    {faq.answer}
-                  </div>
-                )}
+                <div
+                  className={
+                    isOpen
+                      ? "pt-2 pb-4 text-gray-600 text-sm sm:text-base leading-relaxed"
+                      : "hidden"
+                  }
+                >
+                  {faq.answer}
+                </div>
               </div>
             );
           })}

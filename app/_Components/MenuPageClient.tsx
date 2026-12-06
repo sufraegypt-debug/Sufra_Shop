@@ -1,34 +1,42 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import MenuCardImage from "@/app/_Components/MenuCardImage";
 import type { Locale } from "@/lib/i18n.shared";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface Product {
   id: string;
   name: string;
-  nameAr?: string;
+  nameAr?: string | null;
   slug: string;
-  shortDescription?: string;
-  shortDescriptionAr?: string;
-  description?: string;
-  descriptionAr?: string;
+  shortDescription?: string | null;
+  shortDescriptionAr?: string | null;
+  description?: string | null;
+  descriptionAr?: string | null;
   basePrice: number;
   discountedPrice: number;
-  discountBadge?: string;
-  imageUrl?: string;
-  category?: { id: string; name: string; nameAr?: string; slug: string };
+  discountBadge?: string | null;
+  imageUrl?: string | null;
+  category?: { id: string; name: string; nameAr?: string | null; slug: string } | null;
   ingredients?: Array<{ name: string }>;
 }
 
 interface MenuPageClientProps {
   locale?: Locale;
   dict?: Record<string, string>;
+  initialProducts?: Product[];
+  initialCategories?: { id: string; name: string; nameAr?: string; slug: string }[];
 }
 
-export default function MenuPageClient({ locale = "en", dict }: MenuPageClientProps) {
+export default function MenuPageClient({
+  locale = "en",
+  dict,
+  initialProducts,
+  initialCategories,
+}: MenuPageClientProps) {
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
 
@@ -57,16 +65,28 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
     egp: dict?.egp ?? (isRtl ? "جنيه" : "EGP"),
   };
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<{ id: string; name: string; nameAr?: string; slug: string }[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>(initialProducts ?? []);
+  const [categories, setCategories] = useState<{ id: string; name: string; nameAr?: string; slug: string }[]>(initialCategories ?? []);
+  const [loading, setLoading] = useState(initialProducts === undefined);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProtein, setSelectedProtein] = useState("All");
   const [selectedPriceRange, setSelectedPriceRange] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
+  const trackedMenuRef = useRef(false);
 
   useEffect(() => {
+    if (!loading && !trackedMenuRef.current) {
+      trackedMenuRef.current = true;
+      trackEvent({
+        name: "menu_viewed",
+        params: { locale, count: products.length },
+      });
+    }
+  }, [loading, locale, products.length]);
+
+  useEffect(() => {
+    if (initialProducts !== undefined) return;
     async function fetchMenuData() {
       try {
         setLoading(true);
@@ -85,7 +105,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
       }
     }
     fetchMenuData();
-  }, []);
+  }, [initialProducts]);
 
   const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
@@ -100,6 +120,10 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
       if (res.ok && json.success) {
         const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        trackEvent({
+          name: "add_to_cart",
+          params: { locale, productId: product.id, productName: displayName(product) },
+        });
         setFeedbackToast({
           itemName: displayName(product),
           message: t.addedToCart,
@@ -201,8 +225,20 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
             <Image src="/menue/pattern.svg" alt="Sufra Graphic Pattern" fill className="object-cover object-center" priority />
           </div>
           <div className="relative z-10 w-full max-w-xl h-48 sm:h-64 md:h-72 flex items-center justify-center p-2">
-            <Image src="/menue/50d8cecb-f060-4ab5-a9f9-89415e01d469-Photoroom.png" alt="Sufra Promotional Dish" width={480} height={320} className="object-contain max-h-full drop-shadow-xl transform hover:scale-103 transition-transform duration-300" priority />
+            <Image src="/menue/50d8cecb-f060-4ab5-a9f9-89415e01d469-Photoroom.png" alt={isRtl ? "أطباق سفرة الجاهزة للطبخ" : "Sufra ready-to-cook Egyptian meal kits"} width={480} height={320} className="object-contain max-h-full drop-shadow-xl transform hover:scale-103 transition-transform duration-300" priority />
           </div>
+        </section>
+
+        {/* PAGE H1 HEADER */}
+        <section className="mb-6">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-2">
+            {isRtl ? "منيو بوكسات الوجبات الجاهزة للطبخ" : "Ready-to-Cook Egyptian Meal Kits Menu"}
+          </h1>
+          <p className="text-sm sm:text-base text-gray-600 max-w-2xl">
+            {isRtl
+              ? "مكونات طازجة مقاسة بالجرام ووصفات مصرية أصيلة جاهزة للطبخ في البيت في ٣٠–٣٥ دقيقة."
+              : "Fresh pre-measured ingredients and authentic Egyptian recipes delivered ready to cook at home in under 35 minutes."}
+          </p>
         </section>
 
         {/* SEARCH + FILTERS */}
@@ -278,6 +314,9 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
               </div>
             )}
           </div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 mb-3">
+            {isRtl ? "الأطباق المتاحة" : "Available Meal Kits"}
+          </h2>
           <p className="text-xs text-gray-500 font-medium ps-1">
             {filteredProducts.length} {t.results}
           </p>
@@ -307,10 +346,10 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
                   <Link href={`${prefix}/products/${item.slug}`} className="block">
                     <MenuCardImage
                       imageUrl={item.imageUrl}
-                      altText={item.nameAr || item.name}
+                      altText={isRtl ? (item.nameAr || item.name) : item.name}
                       placeholderName={name}
                       bgVariant={bgVariant}
-                      badgeText={item.discountBadge}
+                      badgeText={item.discountBadge || undefined}
                       badgeVariant={badgeBg}
                       priority={index < 2}
                     />
@@ -345,6 +384,33 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
             })}
           </section>
         )}
+
+        {/* BROWSE CATEGORIES & GUIDES */}
+        <section className="border-t border-gray-200 pt-8 pb-6">
+          <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-3">
+            {isRtl ? "تصفّح حسب الفئة والأدلة" : "Explore by Category & Guide"}
+          </h2>
+          <div className="flex flex-wrap gap-2.5 text-xs sm:text-sm font-semibold">
+            <Link href={`${prefix}/category/hawawshi`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "بوكسات الحواوشي" : "Hawawshi Kits"}
+            </Link>
+            <Link href={`${prefix}/category/bechamel-and-pasta`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "البشاميل والمكرونة" : "Bechamel & Pasta"}
+            </Link>
+            <Link href={`${prefix}/category/chicken`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "وجبات الفراخ" : "Chicken Meal Kits"}
+            </Link>
+            <Link href={`${prefix}/category/beef`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "وجبات اللحوم" : "Beef Meal Kits"}
+            </Link>
+            <Link href={`${prefix}/delivery/alexandria`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "التوصيل في الإسكندرية" : "Alexandria Delivery"}
+            </Link>
+            <Link href={`${prefix}/guides/easy-home-cooking`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "دليل الطبخ السريع" : "Easy Home Cooking"}
+            </Link>
+          </div>
+        </section>
       </main>
     </div>
   );

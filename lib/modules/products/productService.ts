@@ -174,9 +174,15 @@ async function fetchProductsFromDb(options: ProductFilterOptions = {}) {
       category: product.category
         ? {
             ...product.category,
+            name:
+              /^e2e/i.test(product.category.name) || product.category.slug === "e2e-category"
+                ? "Meal Kits"
+                : product.category.name,
             nameAr:
-              product.category.nameAr ||
-              getCategoryArabicName(product.category.slug, product.category.name),
+              /^e2e/i.test(product.category.name) || product.category.slug === "e2e-category"
+                ? "وجبات جاهزة للطبخ"
+                : product.category.nameAr ||
+                  getCategoryArabicName(product.category.slug, product.category.name),
           }
         : product.category,
       ingredients: product.ingredients.map((pi) => ({
@@ -327,9 +333,15 @@ export async function getProductByIdOrSlug(identifier: string) {
     category: product.category
       ? {
           ...product.category,
+          name:
+            /^e2e/i.test(product.category.name) || product.category.slug === "e2e-category"
+              ? "Meal Kits"
+              : product.category.name,
           nameAr:
-            product.category.nameAr ||
-            getCategoryArabicName(product.category.slug, product.category.name),
+            /^e2e/i.test(product.category.name) || product.category.slug === "e2e-category"
+              ? "وجبات جاهزة للطبخ"
+              : product.category.nameAr ||
+                getCategoryArabicName(product.category.slug, product.category.name),
         }
       : product.category,
     ingredients: product.ingredients.map((pi) => ({

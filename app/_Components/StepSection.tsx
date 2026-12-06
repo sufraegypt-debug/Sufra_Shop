@@ -56,7 +56,6 @@ export default function StepSection({ locale = "en", dict }: StepSectionProps) {
                 src={step.imageSrc}
                 alt={step.imageAlt}
                 fill
-                priority
                 className="object-contain"
               />
             </div>

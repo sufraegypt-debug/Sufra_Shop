@@ -1,4 +1,4 @@
-import { redirect, notFound } from "next/navigation";
+import { permanentRedirect, notFound } from "next/navigation";
 
 export default async function LocaleSubscriptionRedirectPage({
   params,
@@ -7,5 +7,5 @@ export default async function LocaleSubscriptionRedirectPage({
 }) {
   const { lang } = await params;
   if (!["en", "ar"].includes(lang)) notFound();
-  redirect(`/${lang}/plans`);
+  permanentRedirect(`/${lang}/plans`);
 }

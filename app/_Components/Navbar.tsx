@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useRouter, usePathname } from "next/navigation";
 import logo from "@/public/sufraLogoRed.svg";
 import { localizePathname, type Locale } from "@/lib/i18n.shared";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface UserProfile {
   id: string;
@@ -148,6 +149,10 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
 
     // Persist locale cookie (1 year)
     document.cookie = `NEXT_LOCALE=${targetLocale};path=/;max-age=31536000;SameSite=Lax`;
+    trackEvent({
+      name: "language_switched",
+      params: { from: locale, to: targetLocale, path: pathname },
+    });
 
     // Persist to user profile if logged in
     if (user) {

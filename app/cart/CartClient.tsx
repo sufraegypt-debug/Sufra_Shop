@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import defaultMealImg from "@/public/Meal.svg";
 import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
 import { ORDERS_ENABLED } from "@/lib/config/features";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface CustomizationData {
   id?: string;
@@ -79,6 +80,8 @@ export default function CartClient({ locale = "en", dict, comingSoonDict, emptyR
     networkErr: isRtl ? "خطأ في الشبكة." : "Network error. Please try again.",
   };
 
+  const trackedCartRef = useRef(false);
+
   // Fetch real cart data from API
   useEffect(() => {
     let active = true;
@@ -90,6 +93,17 @@ export default function CartClient({ locale = "en", dict, comingSoonDict, emptyR
         if (!active) return;
         if (json.success && json.data) {
           setCart(json.data);
+          if (!trackedCartRef.current) {
+            trackedCartRef.current = true;
+            trackEvent({
+              name: "cart_viewed",
+              params: {
+                locale,
+                itemCount: json.data.items?.length || 0,
+                total: json.data.total,
+              },
+            });
+          }
         } else {
           setCart(null);
         }
@@ -362,6 +376,12 @@ export default function CartClient({ locale = "en", dict, comingSoonDict, emptyR
             {ORDERS_ENABLED ? (
               <Link
                 href={`${prefix || "/en"}/payment`}
+                onClick={() =>
+                  trackEvent({
+                    name: "checkout_started",
+                    params: { locale, total: cart.total, enabled: true },
+                  })
+                }
                 className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
               >
                 {t.checkout}
@@ -369,7 +389,13 @@ export default function CartClient({ locale = "en", dict, comingSoonDict, emptyR
             ) : (
               <button
                 type="button"
-                onClick={() => setComingSoonOpen(true)}
+                onClick={() => {
+                  trackEvent({
+                    name: "checkout_started",
+                    params: { locale, total: cart.total, enabled: false },
+                  });
+                  setComingSoonOpen(true);
+                }}
                 className="block w-full bg-[#ED1C24] hover:bg-[#d0161d] active:scale-[0.99] text-white text-base font-extrabold py-3.5 px-6 rounded-full shadow-md transition-all cursor-pointer text-center"
               >
                 {t.checkout}

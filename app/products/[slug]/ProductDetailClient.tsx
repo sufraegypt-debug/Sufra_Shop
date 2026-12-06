@@ -8,6 +8,7 @@ import defaultMealImg from "@/public/Meal.svg";
 import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
 import IngredientSlider, { type SliderIngredient } from "@/app/_Components/IngredientSlider";
 import { ORDERS_ENABLED } from "@/lib/config/features";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface IngredientItem extends SliderIngredient {
   imageUrl?: string;
@@ -49,17 +50,28 @@ interface ProductDetailClientProps {
   locale?: import("@/lib/i18n.shared").Locale;
   dict?: Record<string, string>;
   comingSoonDict?: ComingSoonDictionary;
+  initialProduct?: ProductDetail | null;
+  initialRecommendations?: ProductDetail[];
 }
 
-export default function ProductDetailClient({ slug, locale = "en", dict, comingSoonDict }: ProductDetailClientProps) {
+export default function ProductDetailClient({
+  slug,
+  locale = "en",
+  dict,
+  comingSoonDict,
+  initialProduct,
+  initialRecommendations,
+}: ProductDetailClientProps) {
   const router = useRouter();
   const isRtl = locale === "ar";
-  const prefix = isRtl ? "/ar" : "";
+  const prefix = isRtl ? "/ar" : "/en";
 
   // Dynamic Product Data States
-  const [product, setProduct] = useState<ProductDetail | null>(null);
-  const [recommendations, setRecommendations] = useState<ProductDetail[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [product, setProduct] = useState<ProductDetail | null>(initialProduct ?? null);
+  const [recommendations, setRecommendations] = useState<ProductDetail[]>(
+    initialRecommendations ?? []
+  );
+  const [loading, setLoading] = useState<boolean>(initialProduct === undefined);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
   const [addingToCart, setAddingToCart] = useState<boolean>(false);
@@ -67,11 +79,33 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
   const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(false);
 
   // Interactive ingredient slider quantities & debounced server price state
-  const [ingredientQuantities, setIngredientQuantities] = useState<Record<string, number>>({});
-  const [serverPriceEgp, setServerPriceEgp] = useState<number | null>(null);
-  const [serverPreDiscountEgp, setServerPreDiscountEgp] = useState<number | null>(null);
+  const [ingredientQuantities, setIngredientQuantities] = useState<Record<string, number>>(() => {
+    const initMap: Record<string, number> = {};
+    for (const ing of initialProduct?.ingredients || []) {
+      initMap[ing.id] = Number(ing.defaultQuantity ?? ing.quantity ?? 1);
+    }
+    return initMap;
+  });
+  const [serverPriceEgp, setServerPriceEgp] = useState<number | null>(
+    initialProduct ? (initialProduct.discountedPrice ?? initialProduct.basePrice) : null
+  );
+  const [serverPreDiscountEgp, setServerPreDiscountEgp] = useState<number | null>(
+    initialProduct ? initialProduct.basePrice : null
+  );
   const [pricingLoading, setPricingLoading] = useState<boolean>(false);
   const priceDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sliderEditedRef = useRef<boolean>(false);
+  const viewedSlugRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (product && viewedSlugRef.current !== product.slug) {
+      viewedSlugRef.current = product.slug;
+      trackEvent({
+        name: "product_viewed",
+        params: { locale, slug: product.slug, price: product.discountedPrice },
+      });
+    }
+  }, [locale, product]);
 
   const [addedCombo, setAddedCombo] = useState<boolean>(false);
   const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
@@ -79,6 +113,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
   const routePrefix = isRtl ? "/ar" : "/en";
 
   useEffect(() => {
+    if (initialProduct !== undefined) return;
     async function fetchData() {
       setLoading(true);
       try {
@@ -115,11 +150,11 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
     if (slug) {
       fetchData();
     }
-  }, [slug]);
+  }, [slug, initialProduct]);
 
   // 100ms debounced server price recomputation whenever sliders change
   useEffect(() => {
-    if (!product?.id || Object.keys(ingredientQuantities).length === 0) return;
+    if (!sliderEditedRef.current || !product?.id || Object.keys(ingredientQuantities).length === 0) return;
     if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
 
     priceDebounceRef.current = setTimeout(async () => {
@@ -156,6 +191,7 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
   const currentPrice = basePrice + comboAddonPrice;
 
   const handleSliderChange = (ingredientId: string, nextVal: number) => {
+    sliderEditedRef.current = true;
     setIngredientQuantities((prev) => ({
       ...prev,
       [ingredientId]: nextVal,
@@ -213,6 +249,10 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
       if (res.ok && json.success) {
         const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        trackEvent({
+          name: "add_to_cart",
+          params: { locale, productId: targetId, productName: displayItemName },
+        });
         setFeedbackToast({
           itemName: displayItemName,
           message: dict?.addedFeedback ?? (isRtl ? "اتضاف للسلة!" : "Added to your basket!"),
@@ -286,6 +326,22 @@ export default function ProductDetailClient({ slug, locale = "en", dict, comingS
 
   return (
     <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12">
+      <nav
+        aria-label="Breadcrumb"
+        className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 py-3"
+      >
+        <Link href={routePrefix} className="hover:text-[#ED1C24] transition-colors">
+          {isRtl ? "الرئيسية" : "Home"}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <Link href={`${routePrefix}/menu`} className="hover:text-[#ED1C24] transition-colors">
+          {isRtl ? "المنيو" : "Menu"}
+        </Link>
+        <span aria-hidden="true">/</span>
+        <span className="font-semibold text-gray-900 truncate">
+          {isRtl && product.nameAr ? product.nameAr : product.name}
+        </span>
+      </nav>
       {feedbackToast && (
         <div
           role="status"

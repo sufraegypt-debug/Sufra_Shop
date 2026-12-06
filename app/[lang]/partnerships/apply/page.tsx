@@ -16,7 +16,7 @@ export async function generateMetadata({
     description: isAr
       ? "قدّم طلب شراكة مع سفرة لبوكسات الوجبات."
       : "Apply to partner with Sufra for meal kit distribution and corporate perks.",
-    slug: isAr ? "/ar/partnerships/apply" : "/partnerships/apply",
+    slug: isAr ? "/ar/partnerships/apply" : "/en/partnerships/apply",
     locale: lang as Locale,
   });
 }

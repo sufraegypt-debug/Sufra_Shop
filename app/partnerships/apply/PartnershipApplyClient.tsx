@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface PartnershipType {
   id: string;
@@ -39,6 +41,8 @@ const FALLBACK_TYPES: PartnershipType[] = [
 ];
 
 export default function PartnershipApplyClient() {
+  const pathname = usePathname() || "/en/partnerships/apply";
+  const prefix = pathname.startsWith("/ar") ? "/ar" : "/en";
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [types, setTypes] = useState<PartnershipType[]>(FALLBACK_TYPES);
 
@@ -191,6 +195,10 @@ export default function PartnershipApplyClient() {
       const json = await res.json();
 
       if (res.ok && json.success) {
+        trackEvent({
+          name: "partnership_submitted",
+          params: { partnershipTypeKey: formData.partnershipTypeKey },
+        });
         setIsSubmitted(true);
         window.scrollTo({ top: 120, behavior: "smooth" });
       } else {
@@ -249,7 +257,7 @@ export default function PartnershipApplyClient() {
                 Thank you for your interest in partnering with Sufra. Our partnership team will review your application and reach out shortly.
               </p>
               <Link
-                href="/partnerships"
+                href={`${prefix}/partnerships`}
                 className="inline-block bg-[#ED1C24] text-white font-semibold text-sm px-8 py-3 rounded-full hover:bg-[#d0161d] transition-colors"
               >
                 Return to Partnerships

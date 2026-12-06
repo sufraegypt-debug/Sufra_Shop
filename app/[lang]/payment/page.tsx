@@ -19,7 +19,8 @@ export async function generateMetadata({
     description: isAr
       ? "أكمل طلب بوكس الوجبة بالدفع عند الاستلام أو بطاقة بنكية أو محفظة سفرة أو تحويل إلكتروني."
       : "Complete your meal kit order with Cash on Delivery, Card, Sufra Wallet, or E-Wallet transfer.",
-    slug: isAr ? "/ar/payment" : "/payment",
+    slug: isAr ? "/ar/payment" : "/en/payment",
+    noIndex: true,
     locale: lang as Locale,
   });
 }
