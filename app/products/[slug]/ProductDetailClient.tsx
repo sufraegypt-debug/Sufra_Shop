@@ -78,6 +78,13 @@ export default function ProductDetailClient({
   const [buyingNow, setBuyingNow] = useState<boolean>(false);
   const [isPlayingVideo, setIsPlayingVideo] = useState<boolean>(false);
 
+  // Carousel arrow behaviour follows the rendered document direction (the layout sets dir="rtl" for Arabic)
+  const [isRtlDirection, setIsRtlDirection] = useState<boolean>(isRtl);
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    setIsRtlDirection(getComputedStyle(document.documentElement).direction === "rtl");
+  }, [locale]);
+
   // Interactive ingredient slider quantities & debounced server price state
   const [ingredientQuantities, setIngredientQuantities] = useState<Record<string, number>>(() => {
     const initMap: Record<string, number> = {};
@@ -401,20 +408,30 @@ export default function ProductDetailClient({
         }}
         className="w-full bg-[#FFEB3B] rounded-b-[40px] border-t-0 pt-8 pb-6 px-6 sm:px-12 relative flex flex-col items-center justify-between mb-8 overflow-hidden min-h-[360px] sm:min-h-[440px] select-none"
       >
-        {/* Navigation Arrows for Carousel */}
+        {/* Navigation Arrows for Carousel - direction aware: in RTL the left arrow advances and the right arrow goes back */}
         {allImages.length > 1 && (
           <>
             <button
-              onClick={() => setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : allImages.length - 1))}
+              onClick={() =>
+                isRtlDirection
+                  ? setActiveImageIndex((prev) => (prev < allImages.length - 1 ? prev + 1 : 0))
+                  : setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : allImages.length - 1))
+              }
+              dir="ltr"
               className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-md font-bold text-xl transition-all cursor-pointer"
-              aria-label="Previous Image"
+              aria-label={isRtlDirection ? "Next Image" : "Previous Image"}
             >
               ‹
             </button>
             <button
-              onClick={() => setActiveImageIndex((prev) => (prev < allImages.length - 1 ? prev + 1 : 0))}
+              onClick={() =>
+                isRtlDirection
+                  ? setActiveImageIndex((prev) => (prev > 0 ? prev - 1 : allImages.length - 1))
+                  : setActiveImageIndex((prev) => (prev < allImages.length - 1 ? prev + 1 : 0))
+              }
+              dir="ltr"
               className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-white/80 hover:bg-white text-gray-800 flex items-center justify-center shadow-md font-bold text-xl transition-all cursor-pointer"
-              aria-label="Next Image"
+              aria-label={isRtlDirection ? "Previous Image" : "Next Image"}
             >
               ›
             </button>
@@ -460,9 +477,9 @@ export default function ProductDetailClient({
               : product.shortDescription || product.description || (isRtl ? "بوكس وجبة مصرية أصيلة." : "Authentic Egyptian meal kit.")}
           </p>
 
-          <div className={`flex items-baseline gap-3 ${isRtl ? "flex-row-reverse justify-end" : ""}`}>
+          <div className="flex items-baseline gap-2 justify-start">
             <span
-              className={`inline-block min-w-[10ch] text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight tabular-nums transition-opacity ${
+              className={`inline-block text-2xl sm:text-3xl font-bold text-[#111111] tracking-tight tabular-nums transition-opacity ${
                 pricingLoading ? "opacity-55" : "opacity-100"
               }`}
               dir="ltr"
