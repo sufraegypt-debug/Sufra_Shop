@@ -79,25 +79,32 @@ export default function MenuPageClient({
 
   // Filter dropdowns: one open at a time, panel anchored under the chip that opened it
   const [openFilter, setOpenFilter] = useState<MenuFilterKey | null>(null);
-  const [panelShift, setPanelShift] = useState(0);
+  const [panelLeft, setPanelLeft] = useState<number | null>(null);
   const chipRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const panelRef = useRef<HTMLDivElement | null>(null);
   const filtersWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!openFilter) return;
-    const chip = chipRefs.current[openFilter];
-    const panel = panelRef.current;
-    if (!chip || !panel) return;
-    const chipBox = chip.getBoundingClientRect();
-    const panelWidth = panel.offsetWidth;
-    const margin = 12;
-    const base = isRtl ? chipBox.right - panelWidth : chipBox.left;
-    let target = base;
-    if (target < margin) target = margin;
-    else if (target + panelWidth > window.innerWidth - margin) target = window.innerWidth - margin - panelWidth;
-    const shift = Math.round(target - base);
-    if (shift !== 0) setPanelShift(shift);
+    if (!openFilter) {
+      setPanelLeft(null);
+      return;
+    }
+    // Measure once the panel is laid out, then keep it inside the viewport
+    const frame = requestAnimationFrame(() => {
+      const chip = chipRefs.current[openFilter];
+      const panel = panelRef.current;
+      if (!chip || !panel) return;
+      const chipBox = chip.getBoundingClientRect();
+      const panelWidth = panel.offsetWidth;
+      const margin = 12;
+      let viewportLeft = isRtl ? chipBox.right - panelWidth : chipBox.left;
+      if (viewportLeft < margin) viewportLeft = margin;
+      else if (viewportLeft + panelWidth > window.innerWidth - margin) {
+        viewportLeft = window.innerWidth - margin - panelWidth;
+      }
+      setPanelLeft(Math.round(viewportLeft - chipBox.left));
+    });
+    return () => cancelAnimationFrame(frame);
   }, [openFilter, isRtl]);
 
   useEffect(() => {
@@ -120,7 +127,7 @@ export default function MenuPageClient({
   }, [openFilter]);
 
   const toggleFilter = (key: MenuFilterKey) => {
-    setPanelShift(0);
+    setPanelLeft(null);
     setOpenFilter((current) => (current === key ? null : key));
   };
 
@@ -390,8 +397,12 @@ export default function MenuPageClient({
                       ref={panelRef}
                       role="listbox"
                       aria-label={filter.label}
-                      style={{ transform: `translateX(${panelShift}px)` }}
-                      className="absolute start-0 top-full mt-2 z-40 w-max min-w-[11rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl ring-1 ring-black/5"
+                      style={{
+                        left: panelLeft ?? 0,
+                        right: "auto",
+                        visibility: panelLeft === null ? "hidden" : "visible",
+                      }}
+                      className="absolute top-full mt-2 z-40 w-max min-w-[11rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl ring-1 ring-black/5"
                     >
                       {filter.options.map((option) => {
                         const isSelected = option.v === filter.value;
@@ -549,5 +560,3 @@ export default function MenuPageClient({
     </div>
   );
 }
-
-
