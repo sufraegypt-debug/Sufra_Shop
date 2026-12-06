@@ -24,6 +24,8 @@ interface Product {
   ingredients?: Array<{ name: string }>;
 }
 
+type MenuFilterKey = "protein" | "price" | "category";
+
 interface MenuPageClientProps {
   locale?: Locale;
   dict?: Record<string, string>;
@@ -74,6 +76,50 @@ export default function MenuPageClient({
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
   const trackedMenuRef = useRef(false);
+
+  // Filter dropdowns: one open at a time, panel anchored under the chip that opened it
+  const [openFilter, setOpenFilter] = useState<MenuFilterKey | null>(null);
+  const [panelShift, setPanelShift] = useState(0);
+  const chipRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const filtersWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openFilter) return;
+    const chip = chipRefs.current[openFilter];
+    const panel = panelRef.current;
+    if (!chip || !panel) return;
+    const panelBox = panel.getBoundingClientRect();
+    const margin = 12;
+    let shift = 0;
+    if (panelBox.left < margin) shift = margin - panelBox.left;
+    else if (panelBox.right > window.innerWidth - margin) shift = window.innerWidth - margin - panelBox.right;
+    if (shift !== 0) setPanelShift(Math.round(shift));
+  }, [openFilter]);
+
+  useEffect(() => {
+    if (!openFilter) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      const wrap = filtersWrapRef.current;
+      if (wrap && !wrap.contains(event.target as Node)) setOpenFilter(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenFilter(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openFilter]);
+
+  const toggleFilter = (key: MenuFilterKey) => {
+    setPanelShift(0);
+    setOpenFilter((current) => (current === key ? null : key));
+  };
 
   useEffect(() => {
     if (!loading && !trackedMenuRef.current) {
@@ -176,6 +222,46 @@ export default function MenuPageClient({
   const hasActiveFilters = searchQuery !== "" || selectedProtein !== "All" || selectedPriceRange !== "All" || selectedCategory !== "All";
   const selectedCategoryObj = categories.find((c) => c.id === selectedCategory || c.slug === selectedCategory);
 
+  const filterDefs: {
+    key: MenuFilterKey;
+    label: string;
+    value: string;
+    setter: (value: string) => void;
+    options: { v: string; l: string }[];
+  }[] = [
+    {
+      key: "protein",
+      label: t.protein,
+      value: selectedProtein,
+      setter: setSelectedProtein,
+      options: [
+        { v: "All", l: t.protein },
+        { v: "Beef", l: t.beef },
+        { v: "Chicken", l: t.chicken },
+        { v: "Pasta", l: t.pasta },
+      ],
+    },
+    {
+      key: "price",
+      label: t.price,
+      value: selectedPriceRange,
+      setter: setSelectedPriceRange,
+      options: [
+        { v: "All", l: t.price },
+        { v: "Under 150", l: t.u150 },
+        { v: "150 - 250", l: t.m150 },
+        { v: "Above 250", l: t.a250 },
+      ],
+    },
+    {
+      key: "category",
+      label: t.category,
+      value: selectedCategory,
+      setter: setSelectedCategory,
+      options: [{ v: "All", l: t.category }, ...categories.map((c) => ({ v: c.id, l: displayCatName(c) }))],
+    },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-white text-gray-900">
       {feedbackToast && (
@@ -261,40 +347,85 @@ export default function MenuPageClient({
             </div>
           </div>
 
-          <div className="w-full md:w-auto flex items-center gap-3 overflow-x-auto whitespace-nowrap pb-2 md:pb-0 scrollbar-none justify-start md:justify-end">
-            {[
-              { value: selectedProtein, setter: setSelectedProtein, label: t.protein, options: [{ v: "All", l: t.protein }, { v: "Beef", l: t.beef }, { v: "Chicken", l: t.chicken }, { v: "Pasta", l: t.pasta }] },
-              { value: selectedPriceRange, setter: setSelectedPriceRange, label: t.price, options: [{ v: "All", l: t.price }, { v: "Under 150", l: t.u150 }, { v: "150 - 250", l: t.m150 }, { v: "Above 250", l: t.a250 }] },
-            ].map((filter) => (
-              <div key={filter.label} className="relative shrink-0">
-                <select
-                  value={filter.value}
-                  onChange={(e) => filter.setter(e.target.value)}
-                  className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full ps-5 pe-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
-                  dir="auto"
-                >
-                  {filter.options.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-                </select>
-                <div className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-gray-500">
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
-                </div>
-              </div>
-            ))}
+          <div
+            ref={filtersWrapRef}
+            className="relative w-full md:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2 md:justify-end"
+          >
+            {filterDefs.map((filter) => {
+              const isOpen = openFilter === filter.key;
+              const isActive = filter.value !== "All";
+              const activeOption = filter.options.find((o) => o.v === filter.value);
+              return (
+                <div key={filter.key} className="relative shrink-0">
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      chipRefs.current[filter.key] = el;
+                    }}
+                    onClick={() => toggleFilter(filter.key)}
+                    aria-haspopup="listbox"
+                    aria-expanded={isOpen}
+                    aria-label={filter.label}
+                    className={`flex items-center gap-1.5 rounded-full border ps-3.5 pe-2.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-[#FDE8E8] border-[#ED1C24] text-[#ED1C24]"
+                        : "bg-gray-100/80 border-gray-200 text-gray-700 hover:bg-gray-200/60"
+                    }`}
+                  >
+                    <span dir="auto">{isActive && activeOption ? activeOption.l : filter.label}</span>
+                    <svg
+                      className={`w-3.5 h-3.5 fill-current transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+                      viewBox="0 0 20 20"
+                      aria-hidden="true"
+                    >
+                      <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
+                    </svg>
+                  </button>
 
-            <div className="relative shrink-0">
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full ps-5 pe-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
-                dir="auto"
-              >
-                <option value="All">{t.category}</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{displayCatName(c)}</option>)}
-              </select>
-              <div className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-gray-500">
-                <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
-              </div>
-            </div>
+                  {isOpen && (
+                    <div
+                      ref={panelRef}
+                      role="listbox"
+                      aria-label={filter.label}
+                      style={{ transform: `translateX(${panelShift}px)` }}
+                      className="absolute start-0 top-full mt-2 z-40 w-max min-w-[11rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl ring-1 ring-black/5"
+                    >
+                      {filter.options.map((option) => {
+                        const isSelected = option.v === filter.value;
+                        return (
+                          <button
+                            key={option.v}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              filter.setter(option.v);
+                              setOpenFilter(null);
+                            }}
+                            className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start text-xs sm:text-sm transition-colors cursor-pointer ${
+                              isSelected
+                                ? "bg-[#FDE8E8] text-[#ED1C24] font-bold"
+                                : "text-gray-700 font-medium hover:bg-[#FFF9C4]"
+                            }`}
+                          >
+                            <span dir="auto">{option.l}</span>
+                            {isSelected && (
+                              <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 20 20" aria-hidden="true">
+                                <path
+                                  fillRule="evenodd"
+                                  d="M16.707 5.293a1 1 0 010 1.414l-7.5 7.5a1 1 0 01-1.414 0l-3.5-3.5a1 1 0 111.414-1.414l2.793 2.793 6.793-6.793a1 1 0 011.414 0z"
+                                  clipRule="evenodd"
+                                />
+                              </svg>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -415,3 +546,4 @@ export default function MenuPageClient({
     </div>
   );
 }
+
