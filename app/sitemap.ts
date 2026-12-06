@@ -20,6 +20,7 @@ const STATIC_PATHS = [
   { route: "/plans", priority: 0.85, changeFrequency: "weekly" as const, lastModified: SITE_LAUNCH_REVISION },
   { route: "/how-it-works", priority: 0.8, changeFrequency: "monthly" as const, lastModified: SITE_LAUNCH_REVISION },
   { route: "/faq", priority: 0.8, changeFrequency: "monthly" as const, lastModified: SITE_LAUNCH_REVISION },
+  { route: "/about", priority: 0.7, changeFrequency: "monthly" as const, lastModified: SITE_LAUNCH_REVISION },
   { route: "/guides/easy-home-cooking", priority: 0.75, changeFrequency: "monthly" as const, lastModified: SITE_LAUNCH_REVISION },
   { route: "/guides/ready-meals-vs-cooking", priority: 0.75, changeFrequency: "monthly" as const, lastModified: SITE_LAUNCH_REVISION },
   { route: "/sustainability", priority: 0.7, changeFrequency: "monthly" as const, lastModified: SITE_LAUNCH_REVISION },
