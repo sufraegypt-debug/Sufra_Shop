@@ -45,7 +45,7 @@ export default function HomeHero({ locale = "en", dict }: HomeHeroProps) {
           <Image
             src={Group228}
             alt={isRtl ? "صورة توضيحية" : "Background graphic"}
-            className="w-[calc(100%+3rem)] sm:w-[calc(100%+5rem)] md:w-[130%] max-w-none h-auto translate-y-[4.6%] z-0 pointer-events-none select-none"
+            className="w-[calc(100%+3rem)] sm:w-[calc(100%+5rem)] md:absolute md:bottom-0 md:left-1/2 md:w-[125%] md:-translate-x-1/2 max-w-none h-auto translate-y-[4.6%] z-0 pointer-events-none select-none"
           />
         </div>
 
