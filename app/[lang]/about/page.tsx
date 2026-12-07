@@ -15,8 +15,8 @@ export async function generateMetadata({
   return constructMetadata({
     title: isAr ? "عن سفرة | بوكسات وجبات جاهزة للطبخ في مصر" : "About Sufra | Ready-to-Cook Meal Kits in Egypt",
     description: isAr
-      ? "سفرة بتوصّل مكونات طازجة متوزنة بالجرام في عبوات محكمة مع وصفة مكتوبة، وتطبخ وجبة بيتية في ٢٠–٣٠ دقيقة. سعر البوكس من ٩٠ لـ١٢٥ ج.م، والتوصيل في الإسكندرية."
-      : "Sufra delivers fresh ingredients pre-measured in grams in sealed pouches with a written recipe, so you cook a home meal in 20-30 minutes. Boxes cost 90-125 EGP, delivered in Alexandria.",
+      ? "سفرة بتجهّز مكونات طازجة متوزنة بالجرام في عبوات محكمة مع وصفة مكتوبة، وتطبخ وجبة بيتية في ٢٠–٣٠ دقيقة. سعر البوكس من ٩٠ لـ١٢٥ ج.م، والتوصيل هيبدأ في الإسكندرية."
+      : "Sufra preps fresh ingredients, pre-measured in grams in sealed pouches with a written recipe, so you cook a home meal in 20-30 minutes. Boxes cost 90-125 EGP, with delivery planned in Alexandria.",
     slug: isAr ? "/ar/about" : "/en/about",
     locale: lang as Locale,
   });
@@ -84,7 +84,7 @@ export default async function LocaleAboutPage({
               {isAr ? "منطقة التوصيل" : "Delivery area"}
             </div>
             <div className="text-xs text-gray-600">
-              {isAr ? "تشغيل تجريبي حالياً" : "Pilot deliveries today"}
+              {isAr ? "التوصيل هيبدأ قريباً" : "Delivery starting soon"}
             </div>
           </div>
         </div>
@@ -156,8 +156,8 @@ export default async function LocaleAboutPage({
         <div className="h-1 w-12 rounded-full bg-[#FFEB3B] mb-4" />
         <p className="text-sm sm:text-base text-gray-700 leading-relaxed mb-4">
           {isAr
-            ? "بنوصّل حالياً في الإسكندرية، في تشغيل تجريبي بمنطقة توصيل محدودة."
-            : "We currently deliver in Alexandria, with pilot runs over a limited delivery area."}
+            ? "التوصيل في الإسكندرية قريب: بنجهّز لتشغيل تجريبي على منطقة توصيل محدودة."
+            : "Delivery in Alexandria is coming soon: we're preparing a pilot run over a limited delivery area."}
         </p>
       </section>
 
