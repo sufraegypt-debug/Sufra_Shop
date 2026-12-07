@@ -4,6 +4,37 @@ erDiagram
         Role {
             CUSTOMER CUSTOMER
 ADMIN ADMIN
+OWNER OWNER
+MANAGER MANAGER
+SUPPORT SUPPORT
+ANALYST ANALYST
+        }
+    
+
+
+        RecordStatus {
+            ACTIVE ACTIVE
+INACTIVE INACTIVE
+ARCHIVED ARCHIVED
+DELETED DELETED
+        }
+    
+
+
+        ProductVisibility {
+            VISIBLE VISIBLE
+HIDDEN HIDDEN
+        }
+    
+
+
+        StockMovementReason {
+            ORDER_CONFIRM ORDER_CONFIRM
+ORDER_CANCEL_RELEASE ORDER_CANCEL_RELEASE
+ORDER_REFUND_RELEASE ORDER_REFUND_RELEASE
+MANUAL_RECEIVE MANUAL_RECEIVE
+MANUAL_CORRECTION MANUAL_CORRECTION
+MANUAL_WASTE MANUAL_WASTE
         }
     
 
@@ -143,7 +174,15 @@ FAILED FAILED
     AuthProvider authProvider 
     Boolean emailVerified 
     Boolean isSubscribedToNewsletter 
+    Boolean marketingConsent 
+    DateTime consentUpdatedAt "❓"
+    Json consentHistory 
+    String locale 
+    String adminLocale 
     Role role 
+    Boolean twoFactorEnabled 
+    String twoFactorSecret "❓"
+    Int sessionVersion 
     Boolean isActive 
     DateTime deletedAt "❓"
     DateTime createdAt 
@@ -176,10 +215,14 @@ FAILED FAILED
   "Category" {
     String id "🗝️"
     String name 
+    String nameAr "❓"
     String slug 
     String description "❓"
     String imageUrl "❓"
     Boolean isActive 
+    RecordStatus status 
+    DateTime archivedAt "❓"
+    DateTime deletedAt "❓"
     DateTime createdAt 
     DateTime updatedAt 
     }
@@ -188,13 +231,37 @@ FAILED FAILED
   "Product" {
     String id "🗝️"
     String name 
+    String nameEn "❓"
+    String nameAr "❓"
     String slug 
+    String slugEn "❓"
+    String slugAr "❓"
+    String sku "❓"
     String description "❓"
     String shortDescription "❓"
+    String shortDescEn "❓"
+    String shortDescAr "❓"
+    String longDescEn "❓"
+    String longDescAr "❓"
+    String prepNoteEn "❓"
+    String prepNoteAr "❓"
+    String cardBadgeEn "❓"
+    String cardBadgeAr "❓"
     Decimal basePrice 
+    Int basePricePiasters 
     DiscountType discountType 
     Decimal discountValue 
+    Int discountValuePiasters 
     Decimal discountedPrice 
+    Int costPerUnitPiasters 
+    Int packagingCostPiasters 
+    Int calories "❓"
+    String allergens 
+    String tags 
+    ProductVisibility visibility 
+    RecordStatus status 
+    DateTime archivedAt "❓"
+    DateTime deletedAt "❓"
     String imageUrl "❓"
     Int prepTime 
     Int servingsDefault 
@@ -216,20 +283,37 @@ FAILED FAILED
     String cloudinaryPublicId "❓"
     Boolean isPrimary 
     Int displayOrder 
+    Int width "❓"
+    Int height "❓"
+    Int bytes "❓"
+    String dominantColor "❓"
+    String altEn "❓"
+    String altAr "❓"
     DateTime createdAt 
+    DateTime updatedAt 
     }
   
 
   "Ingredient" {
     String id "🗝️"
     String name 
+    String nameEn "❓"
+    String nameAr "❓"
     String description "❓"
     String unit 
+    String unitLabelEn "❓"
+    String unitLabelAr "❓"
+    Int unitPricePiasters 
+    Int costPerUnitPiasters 
     String imageUrl "❓"
     String cloudinaryPublicId "❓"
     Decimal stockQuantity 
+    Decimal lowStockThreshold 
     Int shelfLifeDays 
     Boolean isActive 
+    RecordStatus status 
+    DateTime archivedAt "❓"
+    DateTime deletedAt "❓"
     DateTime createdAt 
     DateTime updatedAt 
     }
@@ -238,8 +322,15 @@ FAILED FAILED
   "ProductIngredient" {
     String id "🗝️"
     Decimal quantity 
+    Decimal defaultQuantity 
+    Decimal minQuantity 
+    Decimal maxQuantity 
+    Decimal step 
+    Int sortOrder 
     String unit 
     Boolean isRequired 
+    DateTime createdAt 
+    DateTime updatedAt 
     }
   
 
@@ -275,6 +366,7 @@ FAILED FAILED
     String id "🗝️"
     Int quantity 
     Decimal unitPrice 
+    Int unitPricePiasters 
     String customizationData 
     DateTime createdAt 
     DateTime updatedAt 
@@ -310,6 +402,10 @@ FAILED FAILED
     PaymentStatus paymentStatus 
     PaymentMethod paymentMethod 
     String shippingAddressSnapshot "❓"
+    DateTime stockDeductedAt "❓"
+    DateTime stockReleasedAt "❓"
+    String lastUpdatedById "❓"
+    Json statusTimeline 
     DateTime createdAt 
     DateTime updatedAt 
     }
@@ -318,10 +414,31 @@ FAILED FAILED
   "OrderItem" {
     String id "🗝️"
     String productName 
+    String productNameEn "❓"
+    String productNameAr "❓"
     Int quantity 
     Decimal unitPrice 
+    Int basePriceSnapshotPiasters 
+    Int unitPriceSnapshotPiasters 
+    Int discountSnapshotPiasters 
+    Json ingredientsSnapshot 
     String customizationData 
     Decimal subtotal 
+    DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
+  "StockMovement" {
+    String id "🗝️"
+    String orderItemId "❓"
+    Decimal delta 
+    Decimal balanceAfter 
+    StockMovementReason reason 
+    String note "❓"
+    String idempotencyKey "❓"
+    DateTime createdAt 
+    DateTime updatedAt 
     }
   
 
@@ -335,6 +452,9 @@ FAILED FAILED
     String provider "❓"
     DateTime paidAt "❓"
     String proofScreenshotUrl "❓"
+    String rejectionReason "❓"
+    String reviewedById "❓"
+    DateTime reviewedAt "❓"
     DateTime createdAt 
     DateTime updatedAt 
     }
@@ -397,8 +517,29 @@ FAILED FAILED
     String key 
     String name 
     String subject 
+    String subjectEn "❓"
+    String subjectAr "❓"
     String htmlBody 
+    String bodyEn "❓"
+    String bodyAr "❓"
+    String placeholders 
     Boolean isSystem 
+    Boolean isMarketing 
+    DateTime archivedAt "❓"
+    DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
+  "EmailCampaign" {
+    String id "🗝️"
+    String adminUserId "❓"
+    String audienceSource 
+    Json audienceFilter "❓"
+    Int totalRecipients 
+    Int sentCount 
+    Int failedCount 
+    String status 
     DateTime createdAt 
     DateTime updatedAt 
     }
@@ -407,11 +548,48 @@ FAILED FAILED
   "SentEmail" {
     String id "🗝️"
     String recipientEmail 
+    String subject "❓"
+    String fromAddress "❓"
+    String audienceSource "❓"
+    String locale 
     EmailStatus status 
+    Int retryCount 
     String providerMessageId "❓"
     String error "❓"
     DateTime sentAt "❓"
     DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
+  "AdminAudit" {
+    String id "🗝️"
+    String adminName 
+    String action 
+    String entityType 
+    String entityId 
+    Json beforeJson "❓"
+    Json afterJson "❓"
+    String ip "❓"
+    String userAgent "❓"
+    DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
+  "AppSettings" {
+    String id "🗝️"
+    String transactionalFromEmail 
+    String transactionalFromName 
+    String transactionalReplyTo 
+    String marketingFromEmail 
+    String marketingFromName 
+    String ceoEmail 
+    Boolean supportDomainVerified 
+    Boolean helloDomainVerified 
+    String dmarcPolicy 
+    DateTime createdAt 
+    DateTime updatedAt 
     }
   
 
@@ -451,9 +629,14 @@ FAILED FAILED
     "WalletTransaction" |o--|| "WalletTransactionDirection" : "enum:direction"
     "WalletTransaction" |o--|| "WalletTransactionStatus" : "enum:status"
     "WalletTransaction" }o--|| "WalletAccount" : "wallet"
+    "Category" |o--|| "RecordStatus" : "enum:status"
     "Product" |o--|| "DiscountType" : "enum:discountType"
+    "Product" |o--|| "ProductVisibility" : "enum:visibility"
+    "Product" |o--|| "RecordStatus" : "enum:status"
     "Product" }o--|| "Category" : "category"
+    "Product" }o--|o "User" : "updatedBy"
     "ProductImage" }o--|| "Product" : "product"
+    "Ingredient" |o--|| "RecordStatus" : "enum:status"
     "ProductIngredient" }o--|| "Product" : "product"
     "ProductIngredient" }o--|| "Ingredient" : "ingredient"
     "CustomizationGroup" |o--|| "CustomizationType" : "enum:type"
@@ -471,6 +654,10 @@ FAILED FAILED
     "Order" }o--|| "Address" : "address"
     "OrderItem" }o--|| "Order" : "order"
     "OrderItem" }o--|| "Product" : "product"
+    "StockMovement" |o--|| "StockMovementReason" : "enum:reason"
+    "StockMovement" }o--|| "Ingredient" : "ingredient"
+    "StockMovement" }o--|o "Order" : "order"
+    "StockMovement" }o--|o "User" : "adminUser"
     "Payment" |o--|| "PaymentMethod" : "enum:method"
     "Payment" |o--|| "PaymentStatus" : "enum:status"
     "Payment" }o--|| "Order" : "order"
@@ -480,9 +667,14 @@ FAILED FAILED
     "PartnershipRequest" }o--|o "PartnershipType" : "partnershipType"
     "VerificationCode" |o--|| "VerificationPurpose" : "enum:purpose"
     "VerificationCode" }o--|| "User" : "user"
+    "EmailTemplate" }o--|o "User" : "updatedBy"
+    "EmailCampaign" }o--|| "EmailTemplate" : "template"
     "SentEmail" |o--|| "EmailStatus" : "enum:status"
     "SentEmail" }o--|| "EmailTemplate" : "template"
+    "SentEmail" }o--|o "EmailCampaign" : "campaign"
     "SentEmail" }o--|o "User" : "recipientUser"
+    "SentEmail" }o--|o "User" : "adminUser"
+    "AdminAudit" }o--|o "User" : "adminUser"
     "PushSubscription" }o--|o "User" : "user"
     "SentNotification" |o--|| "NotificationStatus" : "enum:status"
     "SentNotification" }o--|| "NotificationTemplate" : "template"

@@ -2,32 +2,33 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import defaultMealImg from "@/public/Meal.svg";
+import MenuCardImage from "@/app/_Components/MenuCardImage";
 import type { Locale } from "@/lib/i18n.shared";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface Product {
   id: string;
   name: string;
-  nameAr?: string;
+  nameAr?: string | null;
   slug: string;
-  shortDescription?: string;
-  shortDescriptionAr?: string;
-  description?: string;
+  shortDescription?: string | null;
+  shortDescriptionAr?: string | null;
+  description?: string | null;
   basePrice: number;
   discountedPrice: number;
-  discountBadge?: string;
-  imageUrl?: string;
+  discountBadge?: string | null;
+  imageUrl?: string | null;
 }
 
 interface MenuSectionProps {
   locale?: Locale;
   dict?: Record<string, string>;
+  initialProducts?: Product[];
 }
 
-export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function MenuSection({ locale = "en", dict, initialProducts }: MenuSectionProps) {
+  const [products, setProducts] = useState<Product[]>(initialProducts ?? []);
+  const [loading, setLoading] = useState(initialProducts === undefined);
   const [toast, setToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
@@ -47,6 +48,7 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
   };
 
   useEffect(() => {
+    if (initialProducts !== undefined) return;
     async function fetchFeaturedProducts() {
       try {
         setLoading(true);
@@ -68,7 +70,7 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
       }
     }
     fetchFeaturedProducts();
-  }, []);
+  }, [initialProducts]);
 
   const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
@@ -83,6 +85,10 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
       if (res.ok && json.success) {
         const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        trackEvent({
+          name: "add_to_cart",
+          params: { locale, productId: product.id, productName: displayName(product) },
+        });
         setToast({
           itemName: displayName(product),
           message: t.addedToCart,
@@ -180,34 +186,19 @@ export default function MenuSection({ locale = "en", dict }: MenuSectionProps) {
             return (
               <div
                 key={item.id}
-                className="shrink-0 w-[260px] md:w-auto snap-start bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
+                className="shrink-0 w-[280px] md:w-auto snap-start bg-white border border-gray-200 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-shadow duration-200 group"
               >
                 <Link href={`${prefix}/products/${item.slug}`} className="block">
-                  <div
-                    className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-4 transition-transform duration-300 ${
-                      bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"
-                    }`}
-                  >
-                    {/* Badge — always start-aligned (no dir flip), only shown if discount exists */}
-                    {item.discountBadge && (
-                      <div
-                        className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-semibold z-10 ${
-                          badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"
-                        }`}
-                      >
-                        {item.discountBadge}
-                      </div>
-                    )}
-                    <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
-                      <Image
-                        src={item.imageUrl || defaultMealImg}
-                        alt={displayName(item)}
-                        width={140}
-                        height={110}
-                        className="object-contain max-h-full"
-                      />
-                    </div>
-                  </div>
+                  <MenuCardImage
+                    imageUrl={item.imageUrl}
+                    altText={isRtl ? (item.nameAr || item.name) : item.name}
+                    placeholderName={displayName(item)}
+                    bgVariant={bgVariant}
+                    badgeText={item.discountBadge || undefined}
+                    badgeVariant={badgeBg}
+                    priority={index < 2}
+                    sizes="(max-width: 768px) 280px, (max-width: 1024px) 50vw, 25vw"
+                  />
                 </Link>
 
                 <div className="px-1 flex-1 flex flex-col justify-between">

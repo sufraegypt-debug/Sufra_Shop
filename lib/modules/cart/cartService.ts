@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/prisma";
 import { getProductByIdOrSlug } from "@/lib/modules/products/productService";
+import { calculateServerProductPrice } from "@/lib/modules/pricing/pricingService";
 import { z } from "zod";
 
 export interface CustomizationSelection {
@@ -13,6 +14,7 @@ export const AddToCartSchema = z.object({
   productId: z.string().min(1, "Product ID is required"),
   quantity: z.number().int().min(1, "Quantity must be at least 1").default(1),
   customizationData: z.array(z.any()).optional().default([]),
+  ingredientQuantities: z.record(z.string(), z.number()).optional(),
 });
 
 export const UpdateCartItemSchema = z.object({
@@ -131,18 +133,62 @@ export async function addItemToCart(
     throw new Error("OUT_OF_STOCK");
   }
 
-  // Calculate unit price zero-trust server-side
-  let calculatedUnitPrice = product.discountedPrice;
-  const customizationJsonString = JSON.stringify(validated.customizationData);
+  // Calculate unit price zero-trust server-side in integer piasters
+  const quantitiesMap: Record<string, number> = {
+    ...(validated.ingredientQuantities || {}),
+  };
+  const selectedOptions: Array<{ groupId?: string; optionId?: string }> = [];
 
-  // If there are customization options with price modifiers
   if (Array.isArray(validated.customizationData)) {
-    for (const opt of validated.customizationData) {
-      if (opt && typeof opt.priceModifier === "number") {
-        calculatedUnitPrice += opt.priceModifier;
+    for (const entry of validated.customizationData) {
+      if (!entry || typeof entry !== "object") continue;
+      if (entry.type === "INGREDIENT_QUANTITY" && entry.ingredientId && typeof entry.quantity === "number") {
+        quantitiesMap[String(entry.ingredientId)] = entry.quantity;
+      } else if (entry.type === "REMOVED_INGREDIENT" && entry.ingredientId) {
+        quantitiesMap[String(entry.ingredientId)] = 0;
+      } else if (entry.optionId || entry.id) {
+        selectedOptions.push({
+          groupId: entry.groupId,
+          optionId: entry.optionId || entry.id,
+        });
       }
     }
   }
+
+  const serverPricing = await calculateServerProductPrice({
+    productId: product.id,
+    quantities: quantitiesMap,
+    selectedOptions,
+  });
+
+  const calculatedUnitPrice = serverPricing.finalUnitEgpExact;
+  const calculatedUnitPricePiasters = serverPricing.finalUnitPiasters;
+
+  // Store canonical ingredient quantities & options deterministically
+  const normalizedCustomization = [
+    ...validated.customizationData.filter(
+      (x) =>
+        x &&
+        typeof x === "object" &&
+        x.type !== "INGREDIENT_QUANTITY" &&
+        x.type !== "REMOVED_INGREDIENT"
+    ),
+    ...serverPricing.ingredientLines
+      .filter((line) => line.clampedQuantity !== line.defaultQuantity)
+      .map((line) => ({
+        type: "INGREDIENT_QUANTITY",
+        ingredientId: line.ingredientId,
+        nameEn: line.nameEn,
+        nameAr: line.nameAr,
+        quantity: line.clampedQuantity,
+        defaultQuantity: line.defaultQuantity,
+        unitLabelEn: line.unitLabelEn,
+        unitLabelAr: line.unitLabelAr,
+        unitPricePiasters: line.unitPricePiasters,
+        deltaPiasters: line.deltaPiasters,
+      })),
+  ];
+  const customizationJsonString = JSON.stringify(normalizedCustomization);
 
   // Check if identical product + customization exists in cart
   const existingItem = cart.items.find(
@@ -157,6 +203,7 @@ export async function addItemToCart(
       data: {
         quantity: existingItem.quantity + validated.quantity,
         unitPrice: calculatedUnitPrice,
+        unitPricePiasters: calculatedUnitPricePiasters,
       },
     });
   } else {
@@ -166,6 +213,7 @@ export async function addItemToCart(
         productId: product.id,
         quantity: validated.quantity,
         unitPrice: calculatedUnitPrice,
+        unitPricePiasters: calculatedUnitPricePiasters,
         customizationData: customizationJsonString,
       },
     });

@@ -11,6 +11,9 @@ import WeeklyPlanSection from "../_Components/WeeklyPlanSection";
 import NewsletterSection from "../_Components/ListSection";
 import HomeComingSoonTrigger from "../_Components/HomeComingSoonTrigger";
 import { SITE_URL } from "@/lib/seo/metadata";
+import { getProducts } from "@/lib/modules/products/productService";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -28,7 +31,7 @@ export async function generateMetadata({
     ? "اطلب مكونات طازجة جاهزة للطبخ ووصفات مصرية أصيلة. وجبات سريعة التحضير، سهلة، ولذيذة بتوصل عند بابك في مصر."
     : "Order fresh pre-measured ingredients and authentic Egyptian meal kits. Fast, easy, and delicious home cooking delivered directly to your door in Egypt.";
 
-  const slug = isAr ? "/ar" : "/";
+  const slug = isAr ? "/ar" : "/en";
 
   return constructMetadata({
     title,
@@ -53,16 +56,27 @@ export default async function HomePage({
   const locale = lang as Locale;
   const dict = await getDictionary(locale);
 
+  let allProducts: Awaited<ReturnType<typeof getProducts>> = [];
+  let initialProducts: Awaited<ReturnType<typeof getProducts>> = [];
+  try {
+    allProducts = await getProducts();
+    const featured = allProducts.filter((p) => p.isFeatured);
+    initialProducts = (featured.length > 0 ? featured : allProducts).slice(0, 4);
+  } catch (err) {
+    console.error("Home SSR products load error:", err);
+  }
+
   return (
     <main>
       <Suspense fallback={null}>
         <HomeComingSoonTrigger locale={locale} dict={dict.comingSoon} />
       </Suspense>
       <HomeHero locale={locale} dict={dict.home} />
-      <MenuSection locale={locale} dict={dict.menu} />
+      <MenuSection locale={locale} dict={dict.menu} initialProducts={initialProducts} />
       <BannerSection locale={locale} dict={dict.home} />
       <SufraWalletSection locale={locale} dict={dict.home} />
       <WeeklyPlanSection locale={locale} dict={dict.home} />
+
       <NewsletterSection locale={locale} dict={dict.home} />
     </main>
   );

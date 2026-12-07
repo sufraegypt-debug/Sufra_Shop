@@ -12,6 +12,7 @@ import walletIcon from "@/public/pay/boxicons_wallet-note.svg";
 import banksLogo from "@/public/pay/banks.svg";
 import ComingSoonModal, { type ComingSoonDictionary } from "@/app/_Components/ComingSoonModal";
 import { ORDERS_ENABLED } from "@/lib/config/features";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface CartData {
   subtotal: number;
@@ -214,6 +215,10 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
         }
 
         setSuccessMsg(`Order #${json.data.orderNumber} placed successfully! Confirmed for delivery.`);
+        trackEvent({
+          name: "order_completed",
+          params: { orderNumber: json.data?.orderNumber, paymentMethod: "COD" },
+        });
         setTimeout(() => {
           router.push(`/orders`);
         }, 2000);
@@ -279,6 +284,10 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
         }
 
         setSuccessMsg("E-wallet transfer screenshot submitted! Your order is pending admin verification.");
+        trackEvent({
+          name: "order_completed",
+          params: { orderNumber: json.data?.orderNumber, paymentMethod: "E_WALLET" },
+        });
         setTimeout(() => {
           router.push("/orders");
         }, 2500);
@@ -299,6 +308,10 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
         }
 
         setSuccessMsg(`Order #${json.data.orderNumber} paid with Sufra Wallet! Confirmed.`);
+        trackEvent({
+          name: "order_completed",
+          params: { orderNumber: json.data?.orderNumber, paymentMethod: "WALLET" },
+        });
         setTimeout(() => {
           router.push("/orders");
         }, 2000);

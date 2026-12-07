@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
 import jwt from "jsonwebtoken";
+import {
+  ALLOWED_ADMIN_ROLES,
+  hasAdminCapability,
+  isAdminRole,
+  type AdminCapability,
+} from "@/lib/admin/roles";
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -7,7 +13,9 @@ function getJwtSecret(): string {
     return secret;
   }
   if (process.env.NODE_ENV === "production") {
-    throw new Error("CRITICAL_SECURITY_ERROR: JWT_SECRET environment variable must be configured in production.");
+    throw new Error(
+      "CRITICAL_SECURITY_ERROR: JWT_SECRET environment variable must be configured in production."
+    );
   }
   return "sufra-jwt-secret-key-phase1-dev";
 }
@@ -15,11 +23,12 @@ function getJwtSecret(): string {
 export interface TokenPayload {
   userId: string;
   email: string;
-  role: "CUSTOMER" | "ADMIN";
+  role: string;
+  sv?: number;
 }
 
 export function signJwtToken(payload: TokenPayload): string {
-  const expiresIn = payload.role === "ADMIN" ? "2h" : "7d";
+  const expiresIn = isAdminRole(payload.role) ? "2h" : "7d";
   return jwt.sign(payload, getJwtSecret(), { expiresIn });
 }
 
@@ -39,7 +48,6 @@ export function getAuthUser(req: Request): TokenPayload | null {
   if (authHeader && authHeader.startsWith("Bearer ")) {
     token = authHeader.substring(7);
   } else {
-    // Check cookies
     const cookieHeader = req.headers.get("cookie") || "";
     const match = cookieHeader.match(/sufra_token=([^;]+)/);
     if (match) {
@@ -66,13 +74,82 @@ export function requireAdmin(req: Request): TokenPayload | NextResponse {
   const authResult = requireAuth(req);
   if (authResult instanceof NextResponse) return authResult;
 
-  if (authResult.role !== "ADMIN") {
+  if (!ALLOWED_ADMIN_ROLES.includes(authResult.role)) {
     return NextResponse.json(
       { success: false, error: "FORBIDDEN", message: "Admin privileges required." },
       { status: 403 }
     );
   }
   return authResult;
+}
+
+export interface VerifiedAdminContext {
+  userId: string;
+  fullName: string;
+  email: string;
+  role: string;
+}
+
+/**
+ * Full server-side RBAC + active sessionVersion guard.
+ * Enforces role capabilities against current DB user state.
+ */
+export async function requireAdminAccess(
+  req: Request,
+  capability: AdminCapability
+): Promise<VerifiedAdminContext | NextResponse> {
+  const tokenUser = requireAdmin(req);
+  if (tokenUser instanceof NextResponse) return tokenUser;
+
+  const { prisma } = await import("@/lib/db/prisma");
+  const dbUser = await prisma.user.findUnique({
+    where: { id: tokenUser.userId },
+    select: {
+      id: true,
+      fullName: true,
+      email: true,
+      role: true,
+      isActive: true,
+      deletedAt: true,
+      sessionVersion: true,
+    },
+  });
+
+  if (!dbUser || !dbUser.isActive || dbUser.deletedAt) {
+    return NextResponse.json(
+      { success: false, error: "UNAUTHORIZED", message: "Admin account is inactive." },
+      { status: 401 }
+    );
+  }
+
+  if (tokenUser.sv !== undefined && tokenUser.sv !== dbUser.sessionVersion) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "SESSION_REVOKED",
+        message: "Your session has expired or been signed out everywhere.",
+      },
+      { status: 401 }
+    );
+  }
+
+  if (!hasAdminCapability(dbUser.role, capability)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "FORBIDDEN",
+        message: `Role '${dbUser.role}' does not have '${capability}' permission.`,
+      },
+      { status: 403 }
+    );
+  }
+
+  return {
+    userId: dbUser.id,
+    fullName: dbUser.fullName,
+    email: dbUser.email,
+    role: dbUser.role,
+  };
 }
 
 export async function requireAdminReAuth(req: Request): Promise<TokenPayload | NextResponse> {
@@ -132,12 +209,14 @@ export function getGuestCartSessionId(req: Request): string | null {
   return parseCookieValue(cookieHeader, GUEST_CART_COOKIE_NAME);
 }
 
-export function getCartSession(req: Request): { userId: string | null; sessionId: string | null } {
+export function getCartSession(req: Request): {
+  userId: string | null;
+  sessionId: string | null;
+} {
   const user = getAuthUser(req);
-  const sessionId = user ? null : getGuestCartSessionId(req);
-
+  const sessionId = getGuestCartSessionId(req);
   return {
-    userId: user ? user.userId : null,
+    userId: user?.userId || null,
     sessionId,
   };
 }

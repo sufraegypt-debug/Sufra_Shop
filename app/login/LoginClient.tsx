@@ -4,6 +4,7 @@ import React, { Suspense, useState, useEffect, useRef, useCallback } from "react
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { isAdminRole } from "@/lib/admin/roles";
 
 type Locale = "en" | "ar";
 
@@ -89,6 +90,8 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
   // Form states
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [needsTotp, setNeedsTotp] = useState(false);
   const [phone, setPhone] = useState("");
   const [showPhoneInput, setShowPhoneInput] = useState(false);
 
@@ -113,7 +116,7 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
       }
       setSuccessMessage(`${isRtl ? "أهلاً " : "Welcome back, "} ${user.fullName || user.email}!`);
 
-      const isAdmin = user.role === "ADMIN";
+      const isAdmin = isAdminRole(user.role);
       let targetPath = prefix;
       if (isAdmin) {
         targetPath = nextParam && nextParam.startsWith("/admin") ? nextParam : "/admin";
@@ -228,13 +231,26 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
       const res = await fetch("/api/v1/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(needsTotp && totpCode.trim() ? { totpCode: totpCode.trim() } : {}),
+        }),
       });
 
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        setErrorMessage(data.message || t.error);
+        if (data.error === "TOTP_REQUIRED") {
+          setNeedsTotp(true);
+          setErrorMessage(
+            isRtl
+              ? "أدخل رمز التحقق الثنائي المكوّن من 6 أرقام."
+              : "Enter your 6-digit two-factor authentication code."
+          );
+        } else {
+          setErrorMessage(data.message || t.error);
+        }
       } else {
         handleAuthSuccess(data.token, data.data);
       }
@@ -377,6 +393,23 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
                   />
                 </div>
 
+                {/* Optional Two-Factor Code when required for Owner/Manager */}
+                {needsTotp && (
+                  <div className="mb-3 mt-3">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                      placeholder={isRtl ? "رمز التحقق الثنائي (6 أرقام)" : "6-digit 2FA Code"}
+                      disabled={loading}
+                      className="w-full px-4 py-3 rounded-full border border-[#EC1C24] focus:outline-none text-sm font-medium text-gray-800 placeholder-gray-400"
+                      required
+                    />
+                  </div>
+                )}
+
                 {/* Forgot Password Link */}
                 <div className="text-start mb-5">
                   <button
@@ -396,7 +429,7 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-[#FFEF43] hover:bg-[#f3df32] active:scale-[0.99] text-black font-bold text-base py-3 rounded-full transition-all duration-200 shadow-xs mb-4 cursor-pointer text-center"
+                  className="w-full bg-[#FFEB3B] hover:bg-[#f3df32] active:scale-[0.99] text-black font-bold text-base py-3 rounded-full transition-all duration-200 shadow-xs mb-4 cursor-pointer text-center"
                 >
                   {loading ? t.loading : t.signIn}
                 </button>

@@ -10,6 +10,7 @@ import facebookIcon from "@/public/akar-icons_facebook-fill.svg";
 import instagramIcon from "@/public/skill-icons_instagram.svg";
 import linkedinIcon from "@/public/devicon_linkedin.svg";
 import InstallPWAButton from "./InstallPWAButton";
+import TrackedEmailLink from "./TrackedEmailLink";
 import type { Locale } from "@/lib/i18n.shared";
 
 interface FooterProps {
@@ -110,6 +111,21 @@ export default function Footer({ locale = "en", dict }: FooterProps) {
                   {t.termsConditions}
                 </Link>
               </li>
+              <li>
+                <Link href={`${prefix}/about`} className="hover:opacity-80 transition-opacity">
+                  {isRtl ? "عن سفرة" : "About Sufra"}
+                </Link>
+              </li>
+              <li>
+                <Link href={`${prefix}/faq`} className="hover:opacity-80 transition-opacity">
+                  {isRtl ? "الأسئلة الشائعة" : "FAQ"}
+                </Link>
+              </li>
+              <li>
+                <Link href={`${prefix}/contact`} className="hover:opacity-80 transition-opacity">
+                  {t.contactUs}
+                </Link>
+              </li>
               <li className="pt-2">
                 <InstallPWAButton locale={locale} />
               </li>
@@ -173,15 +189,11 @@ export default function Footer({ locale = "en", dict }: FooterProps) {
               <ul className="space-y-2 text-sm text-white/95">
                 <li>
                   <span className="opacity-80">{t.generalEmailLabel}: </span>
-                  <a href="mailto:hello@sufra.site" className="underline hover:opacity-80 font-medium" dir="ltr">
-                    hello@sufra.site
-                  </a>
+                  <TrackedEmailLink email="hello@sufra.site" className="underline hover:opacity-80 font-medium" />
                 </li>
                 <li>
                   <span className="opacity-80">{t.supportEmailLabel}: </span>
-                  <a href="mailto:support@sufra.site" className="underline hover:opacity-80 font-medium" dir="ltr">
-                    support@sufra.site
-                  </a>
+                  <TrackedEmailLink email="support@sufra.site" className="underline hover:opacity-80 font-medium" />
                 </li>
               </ul>
             </div>

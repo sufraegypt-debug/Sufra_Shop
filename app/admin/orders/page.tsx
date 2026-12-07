@@ -1,33 +1,54 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useAdmin } from "../_components/AdminProvider";
+import {
+  AdminCard,
+  EmptyState,
+  ErrorState,
+  StatusChip,
+  SummaryStrip,
+  TableSkeleton,
+  resolveOrderTone,
+} from "../_components/AdminPrimitives";
+import {
+  formatCairoDateTime,
+  formatEgp,
+  formatEgpFromPiasters,
+  formatNumberLatin,
+  formatRelativeTime,
+} from "@/lib/admin/format";
+import { canManageOrders } from "@/lib/admin/roles";
+import {
+  Search,
+  ShoppingCart,
+  Eye,
+  Mail,
+  X,
+  Clock,
+} from "lucide-react";
 
-interface OrderItem {
-  id: string;
-  productName: string;
-  quantity: number;
-  unitPrice: number;
-  subtotal: number;
-}
-
-interface Address {
-  fullName: string;
-  phone: string;
-  governorate: string;
-  city: string;
-  area: string;
-  street: string;
-  building: string;
-  floor?: string;
-  apartment?: string;
-  notes?: string;
-}
-
-interface Order {
+interface OrderListRow {
   id: string;
   orderNumber: string;
   customer: { id: string; fullName: string; email: string; phone: string | null };
-  address: Address;
+  status: string;
+  paymentStatus: string;
+  paymentMethod: string;
+  walletStatus: string | null;
+  subtotal: number;
+  deliveryFee: number;
+  discount: number;
+  total: number;
+  itemsCount: number;
+  lastUpdatedBy: string | null;
+  createdAt: string;
+}
+
+interface OrderDetailPayload {
+  id: string;
+  orderNumber: string;
   status: string;
   paymentStatus: string;
   paymentMethod: string;
@@ -35,9 +56,55 @@ interface Order {
   deliveryFee: number;
   discount: number;
   total: number;
-  itemsCount: number;
-  items: OrderItem[];
   createdAt: string;
+  user: { fullName: string; email: string; phone: string | null; locale: string };
+  address: {
+    fullName: string;
+    phone: string;
+    governorate: string;
+    city: string;
+    area: string;
+    street: string;
+    building: string;
+    floor?: string | null;
+    apartment?: string | null;
+    notes?: string | null;
+  };
+  statusTimeline?: Array<{
+    status: string;
+    changedAt: string;
+    changedByName?: string;
+    note?: string;
+  }>;
+  items: Array<{
+    id: string;
+    productName: string;
+    productNameEn: string;
+    productNameAr: string | null;
+    quantity: number;
+    unitPrice: number;
+    basePriceSnapshotPiasters: number;
+    unitPriceSnapshotPiasters: number;
+    discountSnapshotPiasters: number;
+    ingredientsSnapshot: Array<{
+      ingredientId: string;
+      nameEn: string;
+      nameAr: string | null;
+      quantity: number;
+      defaultQuantity: number;
+      unitPricePiasters: number;
+      unitLabelEn: string;
+      unitLabelAr: string | null;
+    }>;
+    subtotal: number;
+  }>;
+  confirmationEmail: {
+    subject: string;
+    status: string;
+    sentAt: string;
+    recipientEmail: string;
+    htmlSnapshot: string;
+  } | null;
 }
 
 const ORDER_STATUSES = [
@@ -50,385 +117,665 @@ const ORDER_STATUSES = [
   "CANCELLED",
 ];
 
-const PAYMENT_STATUSES = ["PENDING", "PROCESSING", "PAID", "FAILED", "REFUNDED"];
+function AdminOrdersInner() {
+  const { user, locale, t, pushToast } = useAdmin();
+  const isRtl = locale === "ar";
+  const canEdit = canManageOrders(user.role);
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-export default function AdminOrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, totalPages: 1, totalCount: 0 });
-  const [statusFilter, setStatusFilter] = useState("");
-  const [search, setSearch] = useState("");
+  const [orders, setOrders] = useState<OrderListRow[]>([]);
+  const [summary, setSummary] = useState({
+    totalCount: 0,
+    totalRevenue: 0,
+    pendingCount: 0,
+    inKitchenCount: 0,
+    deliveredCount: 0,
+  });
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 25,
+    totalPages: 1,
+    totalCount: 0,
+  });
+
+  const [search, setSearch] = useState(searchParams.get("search") || "");
+  const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "");
+  const [paymentMethod, setPaymentMethod] = useState(searchParams.get("paymentMethod") || "");
+  const [filterMode, setFilterMode] = useState(searchParams.get("filter") || "");
+  const [fromDate, setFromDate] = useState(searchParams.get("from") || "");
+  const [toDate, setToDate] = useState(searchParams.get("to") || "");
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Modal State for Order Details
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const fetchOrders = useCallback(async (page: number = 1) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: "10",
-      });
-      if (statusFilter) params.set("status", statusFilter);
-      if (search) params.set("search", search);
+  const [detailOrder, setDetailOrder] = useState<OrderDetailPayload | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [showEmailReprint, setShowEmailReprint] = useState(false);
 
-      const res = await fetch(`/api/v1/admin/orders?${params.toString()}`);
-      const json = await res.json();
+  const syncUrl = useCallback(
+    (overrides: Record<string, string | number>) => {
+      const p = new URLSearchParams();
+      const vals = {
+        search,
+        status: statusFilter,
+        paymentMethod,
+        filter: filterMode,
+        from: fromDate,
+        to: toDate,
+        page: 1,
+        ...overrides,
+      };
+      if (String(vals.search).trim()) p.set("search", String(vals.search).trim());
+      if (vals.status) p.set("status", String(vals.status));
+      if (vals.paymentMethod) p.set("paymentMethod", String(vals.paymentMethod));
+      if (vals.filter) p.set("filter", String(vals.filter));
+      if (vals.from) p.set("from", String(vals.from));
+      if (vals.to) p.set("to", String(vals.to));
+      if (Number(vals.page) > 1) p.set("page", String(vals.page));
 
-      if (json.success) {
-        setOrders(json.data);
-        setPagination(json.pagination);
-      } else {
-        setError(json.message || "Failed to fetch orders.");
+      const qs = p.toString();
+      router.replace(qs ? `/admin/orders?${qs}` : "/admin/orders", { scroll: false });
+    },
+    [search, statusFilter, paymentMethod, filterMode, fromDate, toDate, router]
+  );
+
+  const fetchOrders = useCallback(
+    async (page = 1) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ page: String(page), limit: "25" });
+        if (search.trim()) params.set("search", search.trim());
+        if (statusFilter) params.set("status", statusFilter);
+        if (paymentMethod) params.set("paymentMethod", paymentMethod);
+        if (filterMode) params.set("filter", filterMode);
+        if (fromDate) params.set("from", fromDate);
+        if (toDate) params.set("to", toDate);
+
+        const res = await fetch(`/api/v1/admin/orders?${params.toString()}`);
+        const json = await res.json();
+        if (json.success) {
+          setOrders(json.data);
+          if (json.summary) setSummary(json.summary);
+          setPagination(json.pagination);
+        } else {
+          setError(json.message || t.common.loadError);
+        }
+      } catch {
+        setError(t.common.loadError);
+      } finally {
+        setLoading(false);
       }
-    } catch (err: any) {
-      setError(err.message || "Error loading orders.");
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter, search]);
+    },
+    [search, statusFilter, paymentMethod, filterMode, fromDate, toDate, t.common.loadError]
+  );
 
   useEffect(() => {
-    fetchOrders(1);
-  }, [fetchOrders]);
+    let active = true;
+    const pg = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    queueMicrotask(() => {
+      if (active) void fetchOrders(pg);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchOrders, searchParams]);
 
-  const handleStatusChange = async (orderId: string, newStatus: string) => {
+  const openOrderDetail = async (id: string) => {
+    setLoadingDetail(true);
+    setShowEmailReprint(false);
+    try {
+      const res = await fetch(`/api/v1/admin/orders/${id}`);
+      const json = await res.json();
+      if (json.success) {
+        setDetailOrder(json.data);
+      } else {
+        pushToast({ variant: "error", title: json.message || "Could not load order" });
+      }
+    } catch {
+      pushToast({ variant: "error", title: t.common.loadError });
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const handleStatusUpdate = async (orderId: string, nextStatus: string) => {
     setUpdatingId(orderId);
     try {
       const res = await fetch(`/api/v1/admin/orders/${orderId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: nextStatus }),
       });
       const json = await res.json();
       if (json.success) {
-        setOrders((prev) =>
-          prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
-        );
-        if (selectedOrder && selectedOrder.id === orderId) {
-          setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
+        pushToast({ variant: "success", title: isRtl ? "تم تحديث حالة الطلب" : "Order updated" });
+        await fetchOrders(pagination.page);
+        if (detailOrder?.id === orderId) {
+          await openOrderDetail(orderId);
         }
       } else {
-        alert(json.message || "Failed to update order status.");
+        pushToast({ variant: "error", title: json.message || "Update failed" });
       }
-    } catch (err) {
-      alert("Error updating order status.");
+    } catch {
+      pushToast({ variant: "error", title: t.common.loadError });
     } finally {
       setUpdatingId(null);
     }
   };
 
-  const handlePaymentStatusChange = async (orderId: string, newPaymentStatus: string) => {
-    setUpdatingId(orderId);
-    try {
-      const res = await fetch(`/api/v1/admin/orders/${orderId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentStatus: newPaymentStatus }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setOrders((prev) =>
-          prev.map((o) => (o.id === orderId ? { ...o, paymentStatus: newPaymentStatus } : o))
-        );
-        if (selectedOrder && selectedOrder.id === orderId) {
-          setSelectedOrder((prev) => (prev ? { ...prev, paymentStatus: newPaymentStatus } : null));
-        }
-      } else {
-        alert(json.message || "Failed to update payment status.");
-      }
-    } catch (err) {
-      alert("Error updating payment status.");
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat("en-EG", { style: "currency", currency: "EGP" }).format(val);
-  };
+  const statusText = (s: string) =>
+    (t.statuses as Record<string, string>)[s] || s;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Orders Management</h1>
-        <p className="text-sm text-gray-500 mt-0.5">Track, process, and update live customer orders</p>
-      </div>
-
-      {/* Filters Bar */}
-      <div className="bg-white p-4 rounded-xl border border-gray-200 flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto flex-1">
-          <input
-            type="text"
-            placeholder="Search by Order # or Customer..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="px-3.5 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#E52829] w-full sm:w-72"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3.5 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#E52829] bg-white"
-          >
-            <option value="">All Statuses</option>
-            {ORDER_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </select>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#111111]">
+            {t.nav.items.orders}
+          </h1>
+          <p className="text-sm text-[#6B6B6B] mt-0.5">
+            {isRtl
+              ? "إدارة الطلبات مع خصم المخزون المقفول ولقطات الأسعار التاريخية."
+              : "Manage fulfillment, transactional stock locks, and historical price snapshots."}
+          </p>
         </div>
-        <div className="text-xs text-gray-500 font-medium">Total Orders: {pagination.totalCount}</div>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = filterMode === "stuck" ? "" : "stuck";
+            setFilterMode(next);
+            syncUrl({ filter: next, page: 1 });
+          }}
+          className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-[10px] border text-xs font-semibold min-h-[42px] ${
+            filterMode === "stuck"
+              ? "bg-[#ED1C24] text-white border-[#ED1C24]"
+              : "bg-white border-[#E8E8E8] text-[#111111] hover:bg-[#FAFAFA]"
+          }`}
+        >
+          <Clock size={15} strokeWidth={1.75} />
+          <span>{isRtl ? "طلبات متأخرة (+2 ساعة)" : "Stuck Queue (>2h)"}</span>
+        </button>
       </div>
 
-      {/* Orders Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="p-12 text-center text-gray-500">Loading orders...</div>
-        ) : error ? (
-          <div className="p-8 text-center text-red-600">{error}</div>
-        ) : orders.length === 0 ? (
-          <div className="p-12 text-center text-gray-500">No orders found matching criteria.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600">
-              <thead className="bg-gray-50 text-gray-700 text-xs font-semibold uppercase tracking-wider">
-                <tr>
-                  <th className="px-6 py-3.5">Order #</th>
-                  <th className="px-6 py-3.5">Customer</th>
-                  <th className="px-6 py-3.5">Date</th>
-                  <th className="px-6 py-3.5">Total Amount</th>
-                  <th className="px-6 py-3.5">Payment</th>
-                  <th className="px-6 py-3.5">Order Status</th>
-                  <th className="px-6 py-3.5 text-right">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {orders.map((o) => (
-                  <tr key={o.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 font-bold text-gray-900">{o.orderNumber}</td>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-gray-900">{o.customer?.fullName || "Guest"}</div>
-                      <div className="text-xs text-gray-500">{o.customer?.email}</div>
-                    </td>
-                    <td className="px-6 py-4 text-xs text-gray-500">
-                      {new Date(o.createdAt).toLocaleDateString()} {new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </td>
-                    <td className="px-6 py-4 font-bold text-gray-900">
-                      {formatCurrency(o.total)}
-                      <div className="text-[11px] font-normal text-gray-400">{o.itemsCount} items</div>
-                    </td>
-                    <td className="px-6 py-4 text-xs">
-                      <div className="font-semibold text-gray-800">{o.paymentMethod}</div>
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase mt-0.5 ${
-                          o.paymentStatus === "PAID"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {o.paymentStatus}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <select
-                        disabled={updatingId === o.id}
-                        value={o.status}
-                        onChange={(e) => handleStatusChange(o.id, e.target.value)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer focus:outline-none ${
-                          o.status === "DELIVERED"
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                            : o.status === "PENDING"
-                            ? "bg-amber-50 text-amber-800 border-amber-300"
-                            : o.status === "CANCELLED"
-                            ? "bg-gray-100 text-gray-600 border-gray-300"
-                            : "bg-blue-50 text-blue-800 border-blue-300"
-                        }`}
-                      >
-                        {ORDER_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => setSelectedOrder(o)}
-                        className="text-xs font-semibold text-[#E52829] hover:underline"
-                      >
-                        View Order →
-                      </button>
-                    </td>
+      <SummaryStrip
+        items={[
+          { label: isRtl ? "إجمالي المطابق" : "Matching Orders", value: formatNumberLatin(summary.totalCount, 0) },
+          { label: isRtl ? "قيمة المبيعات" : "Order Value", value: formatEgp(summary.totalRevenue, locale) },
+          {
+            label: t.statuses.PENDING,
+            value: formatNumberLatin(summary.pendingCount, 0),
+            highlight: summary.pendingCount > 0,
+          },
+          { label: t.statuses.DELIVERED, value: formatNumberLatin(summary.deliveredCount, 0) },
+        ]}
+      />
+
+      {/* Filter Bar */}
+      <AdminCard className="p-4">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="md:col-span-4 relative flex items-center">
+            <Search size={16} strokeWidth={1.75} className="absolute start-3 text-[#6B6B6B]" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                syncUrl({ search: e.target.value, page: 1 });
+              }}
+              placeholder={isRtl ? "رقم الطلب، اسم العميل، الهاتف..." : "Order #, customer name, phone..."}
+              className="w-full h-10 ps-9 pe-3 border border-[#E8E8E8] rounded-[10px] text-sm"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                syncUrl({ status: e.target.value, page: 1 });
+              }}
+              className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
+            >
+              <option value="">{isRtl ? "كل الحالات" : "All statuses"}</option>
+              {ORDER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {statusText(s)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <select
+              value={paymentMethod}
+              onChange={(e) => {
+                setPaymentMethod(e.target.value);
+                syncUrl({ paymentMethod: e.target.value, page: 1 });
+              }}
+              className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm bg-white"
+            >
+              <option value="">{isRtl ? "كل طرق الدفع" : "All methods"}</option>
+              <option value="COD">COD</option>
+              <option value="CARD">Card</option>
+              <option value="WALLET">Wallet</option>
+              <option value="E_WALLET_MANUAL">E-Wallet</option>
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                syncUrl({ from: e.target.value, page: 1 });
+              }}
+              className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => {
+                setToDate(e.target.value);
+                syncUrl({ to: e.target.value, page: 1 });
+              }}
+              className="w-full h-10 px-3 border border-[#E8E8E8] rounded-[10px] text-sm"
+            />
+          </div>
+        </div>
+      </AdminCard>
+
+      {loading ? (
+        <TableSkeleton rows={6} cols={8} />
+      ) : error ? (
+        <ErrorState
+          message={error}
+          retryLabel={t.common.retry}
+          onRetry={() => fetchOrders(pagination.page)}
+        />
+      ) : orders.length === 0 ? (
+        <EmptyState
+          icon={<ShoppingCart size={20} strokeWidth={1.75} />}
+          title={t.common.noData}
+        />
+      ) : (
+        <>
+          <AdminCard noPadding className="hidden lg:block overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-start border-collapse text-[13px]">
+                <thead>
+                  <tr className="bg-[#FAFAFA] border-b border-[#E8E8E8] text-[11px] font-bold uppercase text-[#6B6B6B]">
+                    <th className="px-4 py-3 text-start">{t.overview.orderNumber}</th>
+                    <th className="px-4 py-3 text-start">{t.overview.customer}</th>
+                    <th className="px-4 py-3 text-start">{isRtl ? "الأصناف" : "Items"}</th>
+                    <th className="px-4 py-3 text-start">{t.overview.amount}</th>
+                    <th className="px-4 py-3 text-start">{isRtl ? "الدفع / المحفظة" : "Payment"}</th>
+                    <th className="px-4 py-3 text-start">{t.overview.fulfillment}</th>
+                    <th className="px-4 py-3 text-start">{isRtl ? "آخر معدل" : "Last Touched"}</th>
+                    <th className="px-4 py-3 text-start">{t.overview.time}</th>
+                    <th className="px-4 py-3 text-end">{t.common.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between">
-            <span className="text-xs text-gray-500">
-              Page {pagination.page} of {pagination.totalPages}
-            </span>
-            <div className="flex space-x-2">
-              <button
-                disabled={pagination.page <= 1}
-                onClick={() => fetchOrders(pagination.page - 1)}
-                className="px-3 py-1.5 border border-gray-300 rounded text-xs font-medium text-gray-700 disabled:opacity-40 hover:bg-white"
-              >
-                Previous
-              </button>
-              <button
-                disabled={pagination.page >= pagination.totalPages}
-                onClick={() => fetchOrders(pagination.page + 1)}
-                className="px-3 py-1.5 border border-gray-300 rounded text-xs font-medium text-gray-700 disabled:opacity-40 hover:bg-white"
-              >
-                Next
-              </button>
+                </thead>
+                <tbody className="divide-y divide-[#E8E8E8]">
+                  {orders.map((ord) => (
+                    <tr key={ord.id} className="hover:bg-[#FAFAFA]">
+                      <td className="px-4 py-3.5 font-bold text-[#111111] tabular-nums whitespace-nowrap">
+                        #{ord.orderNumber}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <p className="font-semibold text-[#111111]">{ord.customer.fullName}</p>
+                        <p className="text-xs text-[#6B6B6B]" dir="ltr">
+                          {ord.customer.phone || ord.customer.email}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5 font-bold tabular-nums">
+                        {formatNumberLatin(ord.itemsCount, 0)}
+                      </td>
+                      <td className="px-4 py-3.5 font-bold tabular-nums whitespace-nowrap">
+                        {formatEgp(ord.total, locale)}
+                      </td>
+                      <td className="px-4 py-3.5 space-y-1">
+                        <div className="text-xs font-bold text-[#111111]">{ord.paymentMethod}</div>
+                        <StatusChip
+                          label={statusText(ord.walletStatus || ord.paymentStatus)}
+                          tone={resolveOrderTone(ord.walletStatus || ord.paymentStatus)}
+                        />
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {canEdit ? (
+                          <select
+                            disabled={updatingId === ord.id}
+                            value={ord.status}
+                            onChange={(e) => handleStatusUpdate(ord.id, e.target.value)}
+                            className="px-2.5 py-1.5 border border-[#E8E8E8] rounded-[8px] text-xs font-semibold bg-white"
+                          >
+                            {ORDER_STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {statusText(s)}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <StatusChip
+                            label={statusText(ord.status)}
+                            tone={resolveOrderTone(ord.status)}
+                          />
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-[#6B6B6B]">
+                        {ord.lastUpdatedBy || "—"}
+                      </td>
+                      <td className="px-4 py-3.5 text-xs text-[#6B6B6B] whitespace-nowrap">
+                        <div>{formatRelativeTime(ord.createdAt, locale)}</div>
+                        <div className="text-[11px]">{formatCairoDateTime(ord.createdAt, locale)}</div>
+                      </td>
+                      <td className="px-4 py-3.5 text-end">
+                        <button
+                          type="button"
+                          onClick={() => openOrderDetail(ord.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-[#E8E8E8] bg-white hover:bg-[#FAFAFA] text-xs font-semibold"
+                        >
+                          <Eye size={14} strokeWidth={1.75} />
+                          <span>{t.common.viewDetails}</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-        )}
-      </div>
+          </AdminCard>
 
-      {/* Order Details Modal */}
-      {selectedOrder && (
+          {/* Mobile Stacked Cards */}
+          <div className="lg:hidden space-y-3">
+            {orders.map((ord) => (
+              <AdminCard key={ord.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-bold text-[#111111] tabular-nums">
+                      #{ord.orderNumber} · {formatEgp(ord.total, locale)}
+                    </p>
+                    <p className="text-xs text-[#6B6B6B]">
+                      {ord.customer.fullName} · {ord.customer.phone || ord.customer.email}
+                    </p>
+                  </div>
+                  <StatusChip
+                    label={statusText(ord.status)}
+                    tone={resolveOrderTone(ord.status)}
+                  />
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-[#E8E8E8] text-xs">
+                  <span className="text-[#6B6B6B]">
+                    {ord.paymentMethod} · {formatRelativeTime(ord.createdAt, locale)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openOrderDetail(ord.id)}
+                    className="px-3.5 py-2 rounded-[8px] border border-[#E8E8E8] text-xs font-semibold min-h-[40px]"
+                  >
+                    {t.common.viewDetails}
+                  </button>
+                </div>
+              </AdminCard>
+            ))}
+          </div>
+
+          {pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#6B6B6B]">
+                {t.common.pageOf
+                  .replace("{page}", String(pagination.page))
+                  .replace("{total}", String(pagination.totalPages))}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pagination.page <= 1}
+                  onClick={() => syncUrl({ page: pagination.page - 1 })}
+                  className="px-3.5 py-2 rounded-[10px] border border-[#E8E8E8] bg-white text-xs font-semibold disabled:opacity-40 min-h-[40px]"
+                >
+                  {t.common.previous}
+                </button>
+                <button
+                  type="button"
+                  disabled={pagination.page >= pagination.totalPages}
+                  onClick={() => syncUrl({ page: pagination.page + 1 })}
+                  className="px-3.5 py-2 rounded-[10px] border border-[#E8E8E8] bg-white text-xs font-semibold disabled:opacity-40 min-h-[40px]"
+                >
+                  {t.common.next}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Order Detail Modal / Drawer */}
+      {(detailOrder || loadingDetail) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-6 space-y-6 my-8 shadow-xl">
-            <div className="flex justify-between items-start border-b border-gray-100 pb-4">
+          <div className="bg-white border border-[#E8E8E8] rounded-2xl max-w-3xl w-full p-6 space-y-5 my-8 max-h-[88dvh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-3.5">
               <div>
-                <h3 className="text-xl font-bold text-gray-900">Order {selectedOrder.orderNumber}</h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Placed on {new Date(selectedOrder.createdAt).toLocaleString()}
-                </p>
-              </div>
-              <button
-                onClick={() => setSelectedOrder(null)}
-                className="text-gray-400 hover:text-gray-600 text-xl font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Customer & Address Details */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-gray-50 p-4 rounded-xl border border-gray-200">
-              <div>
-                <h4 className="font-bold text-gray-900 uppercase text-[10px] tracking-wider mb-1">
-                  Customer Info
-                </h4>
-                <p className="font-semibold text-gray-900">{selectedOrder.customer?.fullName}</p>
-                <p className="text-gray-600">{selectedOrder.customer?.email}</p>
-                <p className="text-gray-600">{selectedOrder.customer?.phone || selectedOrder.address?.phone}</p>
-              </div>
-              <div>
-                <h4 className="font-bold text-gray-900 uppercase text-[10px] tracking-wider mb-1">
-                  Delivery Address
-                </h4>
-                {selectedOrder.address ? (
-                  <p className="text-gray-700 leading-relaxed">
-                    {selectedOrder.address.street}, Building {selectedOrder.address.building}
-                    {selectedOrder.address.apartment && `, Apt ${selectedOrder.address.apartment}`}
-                    <br />
-                    {selectedOrder.address.area}, {selectedOrder.address.city}, {selectedOrder.address.governorate}
+                <h3 className="text-lg font-extrabold text-[#111111]">
+                  {detailOrder ? `#${detailOrder.orderNumber}` : "..."}
+                </h3>
+                {detailOrder && (
+                  <p className="text-xs text-[#6B6B6B]">
+                    {formatCairoDateTime(detailOrder.createdAt, locale)} ·{" "}
+                    {detailOrder.paymentMethod}
                   </p>
-                ) : (
-                  <p className="text-gray-500">No address recorded</p>
                 )}
               </div>
+              <button
+                type="button"
+                onClick={() => setDetailOrder(null)}
+                className="w-9 h-9 rounded-[10px] flex items-center justify-center text-[#6B6B6B]"
+              >
+                <X size={18} strokeWidth={1.75} />
+              </button>
             </div>
 
-            {/* Statuses Updater */}
-            <div className="grid grid-cols-2 gap-4 p-4 border border-gray-200 rounded-xl">
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Order Status</label>
-                <select
-                  value={selectedOrder.status}
-                  onChange={(e) => handleStatusChange(selectedOrder.id, e.target.value)}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm font-medium"
-                >
-                  {ORDER_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {detailOrder && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="bg-[#FAFAFA] border border-[#E8E8E8] rounded-xl p-4 space-y-1 text-xs">
+                    <p className="font-bold uppercase text-[#6B6B6B]">
+                      {isRtl ? "بيانات العميل" : "Customer"}
+                    </p>
+                    <p className="text-sm font-bold text-[#111111]">
+                      {detailOrder.user.fullName}
+                    </p>
+                    <p>{detailOrder.user.email}</p>
+                    <p dir="ltr">{detailOrder.user.phone || detailOrder.address.phone}</p>
+                  </div>
 
-              <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Payment Status</label>
-                <select
-                  value={selectedOrder.paymentStatus}
-                  onChange={(e) => handlePaymentStatusChange(selectedOrder.id, e.target.value)}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm font-medium"
-                >
-                  {PAYMENT_STATUSES.map((ps) => (
-                    <option key={ps} value={ps}>
-                      {ps}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Items Breakdown */}
-            <div>
-              <h4 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">Order Items</h4>
-              <div className="border border-gray-200 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-gray-50 text-gray-700 font-semibold border-b border-gray-200">
-                    <tr>
-                      <th className="px-4 py-2.5">Item</th>
-                      <th className="px-4 py-2.5 text-center">Qty</th>
-                      <th className="px-4 py-2.5 text-right">Unit Price</th>
-                      <th className="px-4 py-2.5 text-right">Subtotal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {selectedOrder.items?.map((item) => (
-                      <tr key={item.id}>
-                        <td className="px-4 py-2.5 font-medium text-gray-900">{item.productName}</td>
-                        <td className="px-4 py-2.5 text-center font-mono">{item.quantity}</td>
-                        <td className="px-4 py-2.5 text-right font-mono">{formatCurrency(item.unitPrice)}</td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-gray-900 font-mono">
-                          {formatCurrency(item.subtotal)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Total Breakdown */}
-            <div className="border-t border-gray-100 pt-4 flex flex-col items-end space-y-1 text-xs">
-              <div className="flex justify-between w-48 text-gray-600">
-                <span>Subtotal:</span>
-                <span className="font-mono">{formatCurrency(selectedOrder.subtotal)}</span>
-              </div>
-              <div className="flex justify-between w-48 text-gray-600">
-                <span>Delivery Fee:</span>
-                <span className="font-mono">{formatCurrency(selectedOrder.deliveryFee)}</span>
-              </div>
-              {selectedOrder.discount > 0 && (
-                <div className="flex justify-between w-48 text-red-600">
-                  <span>Discount:</span>
-                  <span className="font-mono">-{formatCurrency(selectedOrder.discount)}</span>
+                  <div className="bg-[#FAFAFA] border border-[#E8E8E8] rounded-xl p-4 space-y-1 text-xs">
+                    <p className="font-bold uppercase text-[#6B6B6B]">
+                      {isRtl ? "عنوان التوصيل" : "Delivery Address"}
+                    </p>
+                    <p className="font-semibold text-[#111111]">
+                      {detailOrder.address.governorate}, {detailOrder.address.city},{" "}
+                      {detailOrder.address.area}
+                    </p>
+                    <p>
+                      {detailOrder.address.street}, {isRtl ? "مبنى" : "Bldg"}{" "}
+                      {detailOrder.address.building}
+                    </p>
+                    {detailOrder.address.notes && (
+                      <p className="text-[#6B6B6B]">{detailOrder.address.notes}</p>
+                    )}
+                  </div>
                 </div>
-              )}
-              <div className="flex justify-between w-48 text-sm font-bold text-gray-900 pt-2 border-t border-gray-200">
-                <span>Total:</span>
-                <span className="font-mono text-[#E52829]">{formatCurrency(selectedOrder.total)}</span>
-              </div>
-            </div>
+
+                {/* Line Items + Historical Snapshots */}
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase text-[#6B6B6B]">
+                    {isRtl ? "الأصناف ولقطات الأسعار التاريخية" : "Order Lines & Price Snapshots"}
+                  </p>
+                  <div className="border border-[#E8E8E8] rounded-xl divide-y divide-[#E8E8E8]">
+                    {detailOrder.items.map((item) => (
+                      <div key={item.id} className="p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-[#111111]">
+                              {isRtl && item.productNameAr
+                                ? item.productNameAr
+                                : item.productNameEn}{" "}
+                              <span dir="ltr" className="text-xs text-[#6B6B6B]">
+                                × {item.quantity}
+                              </span>
+                            </p>
+                            {item.basePriceSnapshotPiasters > 0 && (
+                              <p className="text-[11px] text-[#6B6B6B] tabular-nums">
+                                {isRtl ? "السعر الأساسي:" : "Base snapshot:"}{" "}
+                                {formatEgpFromPiasters(item.basePriceSnapshotPiasters, locale)} ·{" "}
+                                {isRtl ? "الخصم:" : "Discount:"}{" "}
+                                {formatEgpFromPiasters(item.discountSnapshotPiasters, locale)}
+                              </p>
+                            )}
+                          </div>
+                          <span dir="ltr" className="text-sm font-extrabold tabular-nums">
+                            {formatEgp(item.subtotal, locale)}
+                          </span>
+                        </div>
+
+                        {Array.isArray(item.ingredientsSnapshot) &&
+                          item.ingredientsSnapshot.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {item.ingredientsSnapshot.map((ing) => {
+                                const delta = Number(
+                                  (
+                                    (ing.quantity - ing.defaultQuantity) *
+                                    ing.unitPricePiasters
+                                  ).toFixed(0)
+                                );
+                                return (
+                                  <span
+                                    key={ing.ingredientId}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAFAFA] border border-[#E8E8E8] text-[11px]"
+                                  >
+                                    <span>
+                                      {isRtl && ing.nameAr ? ing.nameAr : ing.nameEn}:
+                                    </span>
+                                    <span dir="ltr" className="font-bold">
+                                      {ing.quantity} {isRtl && ing.unitLabelAr ? ing.unitLabelAr : ing.unitLabelEn}
+                                    </span>
+                                    {delta !== 0 && (
+                                      <span
+                                        dir="ltr"
+                                        className={delta > 0 ? "text-[#ED1C24] font-bold" : "text-[#6B6B6B]"}
+                                      >
+                                        ({delta > 0 ? "+" : ""}
+                                        {formatEgpFromPiasters(delta, locale)})
+                                      </span>
+                                    )}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Status Timeline */}
+                {Array.isArray(detailOrder.statusTimeline) &&
+                  detailOrder.statusTimeline.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold uppercase text-[#6B6B6B]">
+                        {isRtl ? "الخط الزمني للحالة" : "Status Timeline"}
+                      </p>
+                      <div className="border border-[#E8E8E8] rounded-xl p-3 space-y-2 text-xs">
+                        {detailOrder.statusTimeline.map((entry, idx) => (
+                          <div key={idx} className="flex items-center justify-between gap-2">
+                            <div>
+                              <StatusChip
+                                label={statusText(entry.status)}
+                                tone={resolveOrderTone(entry.status)}
+                              />
+                              {entry.changedByName && (
+                                <span className="ms-2 text-[#6B6B6B]">
+                                  {entry.changedByName}
+                                </span>
+                              )}
+                              {entry.note && (
+                                <span className="ms-2 text-[#111111]">· {entry.note}</span>
+                              )}
+                            </div>
+                            <span dir="ltr" className="text-[#6B6B6B] tabular-nums">
+                              {formatCairoDateTime(entry.changedAt, locale)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Confirmation Email Reprint */}
+                <div className="pt-2 border-t border-[#E8E8E8] flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm font-extrabold tabular-nums">
+                    {isRtl ? "الإجمالي النهائي:" : "Order Total:"}{" "}
+                    {formatEgp(detailOrder.total, locale)}
+                  </div>
+                  {detailOrder.confirmationEmail && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEmailReprint((s) => !s)}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[10px] border border-[#E8E8E8] text-xs font-semibold hover:bg-[#FAFAFA]"
+                    >
+                      <Mail size={14} strokeWidth={1.75} />
+                      <span>
+                        {showEmailReprint
+                          ? isRtl
+                            ? "إخفاء نسخة التأكيد"
+                            : "Hide Confirmation Email"
+                          : isRtl
+                          ? "إعادة عرض إيميل التأكيد"
+                          : "Reprint Confirmation Email"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {showEmailReprint && detailOrder.confirmationEmail && (
+                  <div className="border border-[#E8E8E8] rounded-xl overflow-hidden">
+                    <div className="px-4 py-2 bg-[#FAFAFA] border-b border-[#E8E8E8] text-xs flex justify-between">
+                      <span className="font-bold">
+                        {detailOrder.confirmationEmail.subject}
+                      </span>
+                      <span className="text-[#6B6B6B]">
+                        {detailOrder.confirmationEmail.recipientEmail}
+                      </span>
+                    </div>
+                    <iframe
+                      sandbox=""
+                      title="Confirmation Email Reprint"
+                      srcDoc={detailOrder.confirmationEmail.htmlSnapshot}
+                      className="w-full h-72 bg-white border-0"
+                    />
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <Suspense fallback={<TableSkeleton rows={6} cols={8} />}>
+      <AdminOrdersInner />
+    </Suspense>
   );
 }

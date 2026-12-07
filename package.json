@@ -17,7 +17,12 @@
     "cloudinary": "^2.11.0",
     "google-auth-library": "^11.1.0",
     "jsonwebtoken": "^9.0.3",
+<<<<<<< HEAD
     "next": "^16.5.0",
+=======
+    "lucide-react": "^1.88.0",
+    "next": "16.3.5",
+>>>>>>> 1b35a1abdba623526c5b283e289e189f12b1417e
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "resend": "^6.30.0",
@@ -37,6 +42,7 @@
     "prisma-erd-generator": "^3.2.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
+<<<<<<< HEAD
     "typescript": "^5"
   },
   "allowScripts": {
@@ -45,5 +51,9 @@
     "unrs-resolver@1.12.2": true,
     "@prisma/client@6.4.1": true,
     "@prisma/engines@6.4.1": true
+=======
+    "typescript": "^5",
+    "vitest": "^3.2.4"
+>>>>>>> 1b35a1abdba623526c5b283e289e189f12b1417e
   }
 }

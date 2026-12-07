@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+:root {
+  --sufra-red: #ED1C24;
+  --sufra-yellow: #FFEB3B;
+}
+
 @layer base {
   /* LTR pages: Poppins */
   :root,
@@ -7,10 +12,29 @@
     font-family: var(--font-poppins), 'Poppins', sans-serif !important;
   }
 
-  /* RTL pages: Cairo — override with Arabic geometric font */
+  /* RTL public pages: Cairo */
   [dir="rtl"] * {
     font-family: var(--font-cairo), 'Cairo', sans-serif !important;
     line-height: 1.8; /* Arabic needs slightly more line-height than Latin at same size */
+  }
+
+  /* Admin portal enforces Poppins for Latin and Almarai for Arabic (never Cairo) */
+  [data-admin-root="true"][dir="ltr"] *,
+  [data-admin-root="true"] [dir="ltr"] * {
+    font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+    line-height: 1.5;
+  }
+
+  [data-admin-root="true"][dir="rtl"] *,
+  [data-admin-root="true"] [dir="rtl"] * {
+    font-family: var(--font-almarai), 'Almarai', sans-serif !important;
+    line-height: 1.65;
+  }
+
+  [data-admin-root="true"] .tabular-nums,
+  [data-admin-root="true"] [dir="ltr"].admin-numeric {
+    font-family: var(--font-poppins), 'Poppins', sans-serif !important;
+    font-variant-numeric: tabular-nums;
   }
 
   /* Force LTR on inherently directional inputs even inside RTL pages */

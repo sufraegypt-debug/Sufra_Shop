@@ -17,7 +17,7 @@ export async function generateMetadata({
     description: isAr
       ? "اعرف إزاي سفرة بتشتغل من أجل البيئة: تغليف صديق للبيئة وأفكار لإعادة تدوير الكراتين."
       : "Discover Sufra's commitment to eco-friendly packaging, cardboard recycling ideas, seedling planters, and sustainable community partnerships in Egypt.",
-    slug: isAr ? "/ar/sustainability" : "/sustainability",
+    slug: isAr ? "/ar/sustainability" : "/en/sustainability",
     locale: lang as Locale,
   });
 }
@@ -69,7 +69,7 @@ export default async function LocaleSustainabilityPage({
           <div className="flex flex-col md:flex-row items-center md:items-start gap-8 sm:gap-12 lg:gap-16">
             <div className="w-full md:w-auto flex justify-center shrink-0">
               <div className="relative w-[260px] h-[260px] sm:w-[290px] sm:h-[290px] rounded-[28px] sm:rounded-[32px] bg-[#FFEF43] overflow-visible flex items-center justify-center">
-                <Image src="/sus/desk and cable organizer.svg" alt={isAr ? "منظم مكتب وكابلات" : "Desk & Cable Organizer"} fill priority className="object-contain scale-120 sm:scale-125 -translate-y-3 -translate-x-2 drop-shadow-md" />
+                <Image src="/sus/desk and cable organizer.svg" alt={isAr ? "منظم مكتب وكابلات" : "Desk & Cable Organizer"} fill className="object-contain scale-120 sm:scale-125 -translate-y-3 -translate-x-2 drop-shadow-md" />
               </div>
             </div>
             <div className="w-full md:flex-1 flex flex-col justify-center pt-2">

@@ -17,24 +17,48 @@ export async function GET(req: Request) {
         email: true,
         phone: true,
         role: true,
+        locale: true,
+        adminLocale: true,
+        twoFactorEnabled: true,
+        sessionVersion: true,
+        isActive: true,
+        deletedAt: true,
         createdAt: true,
       },
     });
 
-    if (!user) {
+    if (!user || !user.isActive || user.deletedAt) {
       return NextResponse.json(
         { success: false, error: "NOT_FOUND", message: "User not found." },
         { status: 404 }
       );
     }
 
+    if (authUser.sv !== undefined && authUser.sv !== user.sessionVersion) {
+      return NextResponse.json(
+        { success: false, error: "SESSION_REVOKED", message: "Session has been revoked." },
+        { status: 401 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      data: user,
+      data: {
+        id: user.id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        locale: user.locale,
+        adminLocale: user.adminLocale,
+        twoFactorEnabled: user.twoFactorEnabled,
+        createdAt: user.createdAt,
+      },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Internal error";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

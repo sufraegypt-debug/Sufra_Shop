@@ -17,7 +17,22 @@ function slugify(text: string): string {
 // -------------------------------------------------------------
 // 1. Dashboard Aggregate Statistics
 // -------------------------------------------------------------
+function getCairoDayKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 export async function getAdminDashboardStats() {
+  const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+  const todayCairoKey = getCairoDayKey(now);
+
   const [
     totalOrdersCount,
     pendingOrdersCount,
@@ -28,6 +43,13 @@ export async function getAdminDashboardStats() {
     totalIngredientsCount,
     pendingPartnershipsCount,
     recentOrders,
+    last7DaysOrders,
+    lowStockIngredients,
+    missingImageProductsCount,
+    stuckOrdersCount,
+    failedEmails24hCount,
+    pendingWalletPayments,
+    recentAuditRows,
   ] = await Promise.all([
     prisma.order.count(),
     prisma.order.count({
@@ -56,15 +78,112 @@ export async function getAdminDashboardStats() {
       },
     }),
     prisma.order.findMany({
-      take: 5,
+      take: 8,
       orderBy: { createdAt: "desc" },
       include: {
         user: { select: { fullName: true, email: true } },
       },
     }),
+    prisma.order.findMany({
+      where: { createdAt: { gte: sevenDaysAgo } },
+      select: {
+        total: true,
+        status: true,
+        paymentStatus: true,
+        createdAt: true,
+      },
+    }),
+    prisma.ingredient.findMany({
+      where: {
+        isActive: true,
+        stockQuantity: { lte: 100 },
+      },
+      orderBy: { stockQuantity: "asc" },
+      take: 6,
+      select: { id: true, name: true, unit: true, stockQuantity: true },
+    }),
+    prisma.product.count({
+      where: {
+        OR: [{ imageUrl: null }, { imageUrl: "" }],
+        images: { none: {} },
+      },
+    }),
+    prisma.order.count({
+      where: {
+        status: {
+          in: [OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.PREPARING],
+        },
+        createdAt: { lte: twoHoursAgo },
+      },
+    }),
+    prisma.sentEmail.count({
+      where: {
+        status: "FAILED",
+        createdAt: { gte: twentyFourHoursAgo },
+      },
+    }),
+    prisma.payment.findMany({
+      where: {
+        method: "E_WALLET_MANUAL",
+        status: PaymentStatus.PENDING_VERIFICATION,
+      },
+      select: { amount: true },
+    }),
+    prisma.adminAudit.findMany({
+      take: 10,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        action: true,
+        entityType: true,
+        entityId: true,
+        adminName: true,
+        createdAt: true,
+      },
+    }),
   ]);
 
+  // Build 7-day revenue sparkline buckets ordered oldest -> today (Africa/Cairo)
+  const dayBuckets = new Map<string, { date: string; label: string; revenue: number; orders: number }>();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
+    const key = getCairoDayKey(d);
+    const label = new Intl.DateTimeFormat("en-GB-u-nu-latn", {
+      timeZone: "Africa/Cairo",
+      month: "short",
+      day: "numeric",
+    }).format(d);
+    dayBuckets.set(key, { date: key, label, revenue: 0, orders: 0 });
+  }
+
+  let todayOrdersCount = 0;
+  let todayRevenue = 0;
+  let sevenDayRevenueTotal = 0;
+
+  for (const ord of last7DaysOrders) {
+    const key = getCairoDayKey(ord.createdAt);
+    const amount = Number(ord.total || 0);
+    const isCountedRevenue =
+      ord.status !== OrderStatus.CANCELLED &&
+      (ord.paymentStatus === PaymentStatus.PAID || ord.status === OrderStatus.DELIVERED || ord.status === OrderStatus.CONFIRMED);
+
+    if (key === todayCairoKey) {
+      todayOrdersCount += 1;
+      if (isCountedRevenue) todayRevenue += amount;
+    }
+
+    const bucket = dayBuckets.get(key);
+    if (bucket) {
+      bucket.orders += 1;
+      if (isCountedRevenue) {
+        bucket.revenue += amount;
+        sevenDayRevenueTotal += amount;
+      }
+    }
+  }
+
   const totalRevenue = Number(deliveredOrders._sum.total || 0);
+  const pendingWalletAmount = pendingWalletPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
   return {
     totalOrders: totalOrdersCount,
@@ -75,6 +194,30 @@ export async function getAdminDashboardStats() {
     activeProducts: activeProductsCount,
     totalIngredients: totalIngredientsCount,
     pendingPartnerships: pendingPartnershipsCount,
+    todayOrdersCount,
+    todayRevenue,
+    sevenDayRevenueTotal,
+    sevenDayRevenue: Array.from(dayBuckets.values()),
+    lowStockIngredientsCount: lowStockIngredients.length,
+    lowStockIngredients: lowStockIngredients.map((i) => ({
+      id: i.id,
+      name: i.name,
+      unit: i.unit,
+      stockQuantity: Number(i.stockQuantity),
+    })),
+    missingImageProductsCount,
+    stuckOrdersCount,
+    failedEmails24hCount,
+    pendingWalletTopupsCount: pendingWalletPayments.length,
+    pendingWalletAmount,
+    recentActions: recentAuditRows.map((a) => ({
+      id: a.id,
+      action: a.action,
+      entityType: a.entityType,
+      entityId: a.entityId,
+      adminName: a.adminName,
+      createdAt: a.createdAt.toISOString(),
+    })),
     recentOrders: recentOrders.map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,

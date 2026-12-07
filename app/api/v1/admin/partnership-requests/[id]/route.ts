@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/middleware/authGuard";
+import { requireAdminAccess } from "@/lib/middleware/authGuard";
 import { updateAdminPartnershipRequestStatus } from "@/lib/modules/admin/adminService";
 import { PartnershipRequestStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const adminUser = requireAdmin(req);
+  const adminUser = await requireAdminAccess(req, "orders.write");
   if (adminUser instanceof NextResponse) return adminUser;
 
   try {
@@ -26,9 +26,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       success: true,
       data: updated,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update partnership request status.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to update partnership request status." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { prisma } from "@/lib/db/prisma";
-import { NotificationStatus } from "@prisma/client";
+import { NotificationStatus, Role, type Prisma } from "@prisma/client";
 
 // Fixed static VAPID keys ensuring 100% key consistency across all server environments
 const STATIC_VAPID_PUBLIC_KEY =
@@ -70,7 +70,7 @@ export interface PushPayload {
   icon?: string;
   badge?: string;
   url?: string;
-  data?: any;
+  data?: Record<string, unknown>;
 }
 
 export async function sendPushToUser(userId: string, payload: PushPayload) {
@@ -108,10 +108,11 @@ export async function sendPushToUser(userId: string, payload: PushPayload) {
     try {
       await webpush.sendNotification(pushSub, notificationData);
       sentCount++;
-    } catch (error: any) {
+    } catch (error: unknown) {
       failedCount++;
+      const status = (error as { statusCode?: number }).statusCode;
       // If subscription expired or invalid (404/410), clean it up from DB
-      if (error.statusCode === 404 || error.statusCode === 410) {
+      if (status === 404 || status === 410) {
         await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => { });
       }
     }
@@ -125,37 +126,37 @@ export async function ensureDefaultNotificationTemplates() {
   const defaultTemplates = [
     {
       key: "ORDER_CONFIRMED",
-      title: "Order Confirmed! 🍲",
+      title: "Order Confirmed",
       body: "Your Sufra order #{{orderNumber}} has been placed and is being prepared.",
       isSystem: true,
     },
     {
       key: "E_WALLET_APPROVED",
-      title: "Payment Approved! ✅",
+      title: "Payment Approved",
       body: "Your e-wallet transfer for order #{{orderNumber}} was verified and approved.",
       isSystem: true,
     },
     {
       key: "E_WALLET_REJECTED",
-      title: "Payment Verification Update ⚠️",
+      title: "Payment Verification Update",
       body: "Your e-wallet proof for order #{{orderNumber}} was rejected: {{reason}}",
       isSystem: true,
     },
     {
       key: "ORDER_OUT_FOR_DELIVERY",
-      title: "Out for Delivery! 🚚",
+      title: "Out for Delivery",
       body: "Your Sufra meal kit #{{orderNumber}} is on its way to your kitchen.",
       isSystem: true,
     },
     {
       key: "SPECIAL_PROMO",
-      title: "خصم خاص على الوجبات! 🎁",
+      title: "خصم خاص على الوجبات",
       body: "استمتع بخصم حصري على جميع وجبات سفرة اليوم.",
       isSystem: false,
     },
     {
       key: "NEW_MENU_BLAST",
-      title: "وصفة جديدة وصلت! 🍲",
+      title: "وصفة جديدة وصلت",
       body: "جرب كيت الوجبات الجديدة طازجة في مطبخك.",
       isSystem: false,
     },
@@ -310,9 +311,10 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
             },
           }).catch(() => { });
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         failedCount++;
-        if (err.statusCode === 404 || err.statusCode === 410) {
+        const status = (err as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) {
           await prisma.pushSubscription.delete({ where: { id: sub.id } }).catch(() => { });
         }
       }
@@ -336,7 +338,7 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
     userIds.forEach((id) => targetUserIds.add(id));
   } else if (audience.type === "SEGMENT") {
     const filters = audience.filters || {};
-    const whereClause: any = { isActive: true };
+    const whereClause: Prisma.UserWhereInput = { isActive: true };
 
     if (filters.isNewsletterSubscriber !== undefined) {
       whereClause.isSubscribedToNewsletter = filters.isNewsletterSubscriber;
@@ -345,7 +347,7 @@ export async function sendPushCampaign(input: SendPushCampaignInput) {
       whereClause.orders = { some: {} };
     }
     if (filters.role) {
-      whereClause.role = filters.role;
+      whereClause.role = filters.role as Role;
     }
 
     const users = await prisma.user.findMany({

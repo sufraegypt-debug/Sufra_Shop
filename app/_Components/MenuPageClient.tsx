@@ -1,34 +1,44 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import defaultMealImg from "@/public/Meal.svg";
+import MenuCardImage from "@/app/_Components/MenuCardImage";
 import type { Locale } from "@/lib/i18n.shared";
+import { trackEvent } from "@/lib/analytics/trackEvent";
 
 interface Product {
   id: string;
   name: string;
-  nameAr?: string;
+  nameAr?: string | null;
   slug: string;
-  shortDescription?: string;
-  shortDescriptionAr?: string;
-  description?: string;
-  descriptionAr?: string;
+  shortDescription?: string | null;
+  shortDescriptionAr?: string | null;
+  description?: string | null;
+  descriptionAr?: string | null;
   basePrice: number;
   discountedPrice: number;
-  discountBadge?: string;
-  imageUrl?: string;
-  category?: { id: string; name: string; nameAr?: string; slug: string };
+  discountBadge?: string | null;
+  imageUrl?: string | null;
+  category?: { id: string; name: string; nameAr?: string | null; slug: string } | null;
   ingredients?: Array<{ name: string }>;
 }
+
+type MenuFilterKey = "protein" | "price" | "category";
 
 interface MenuPageClientProps {
   locale?: Locale;
   dict?: Record<string, string>;
+  initialProducts?: Product[];
+  initialCategories?: { id: string; name: string; nameAr?: string; slug: string }[];
 }
 
-export default function MenuPageClient({ locale = "en", dict }: MenuPageClientProps) {
+export default function MenuPageClient({
+  locale = "en",
+  dict,
+  initialProducts,
+  initialCategories,
+}: MenuPageClientProps) {
   const isRtl = locale === "ar";
   const prefix = isRtl ? "/ar" : "/en";
 
@@ -57,16 +67,82 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
     egp: dict?.egp ?? (isRtl ? "جنيه" : "EGP"),
   };
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<{ id: string; name: string; nameAr?: string; slug: string }[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState<Product[]>(initialProducts ?? []);
+  const [categories, setCategories] = useState<{ id: string; name: string; nameAr?: string; slug: string }[]>(initialCategories ?? []);
+  const [loading, setLoading] = useState(initialProducts === undefined);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProtein, setSelectedProtein] = useState("All");
   const [selectedPriceRange, setSelectedPriceRange] = useState("All");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [feedbackToast, setFeedbackToast] = useState<{ itemName?: string; message: string; isError?: boolean; isGuest?: boolean } | null>(null);
+  const trackedMenuRef = useRef(false);
+
+  // Filter dropdowns: one open at a time, panel anchored under the chip that opened it
+  const [openFilter, setOpenFilter] = useState<MenuFilterKey | null>(null);
+  const [panelLeft, setPanelLeft] = useState<number | null>(null);
+  const chipRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const filtersWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (!openFilter) {
+      setPanelLeft(null);
+      return;
+    }
+    // Measure once the panel is laid out, then keep it inside the viewport
+    const frame = requestAnimationFrame(() => {
+      const chip = chipRefs.current[openFilter];
+      const panel = panelRef.current;
+      if (!chip || !panel) return;
+      const chipBox = chip.getBoundingClientRect();
+      const panelWidth = panel.offsetWidth;
+      const margin = 12;
+      let viewportLeft = isRtl ? chipBox.right - panelWidth : chipBox.left;
+      if (viewportLeft < margin) viewportLeft = margin;
+      else if (viewportLeft + panelWidth > window.innerWidth - margin) {
+        viewportLeft = window.innerWidth - margin - panelWidth;
+      }
+      setPanelLeft(Math.round(viewportLeft - chipBox.left));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [openFilter, isRtl]);
+
+  useEffect(() => {
+    if (!openFilter) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      const wrap = filtersWrapRef.current;
+      if (wrap && !wrap.contains(event.target as Node)) setOpenFilter(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenFilter(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openFilter]);
+
+  const toggleFilter = (key: MenuFilterKey) => {
+    setPanelLeft(null);
+    setOpenFilter((current) => (current === key ? null : key));
+  };
+
+  useEffect(() => {
+    if (!loading && !trackedMenuRef.current) {
+      trackedMenuRef.current = true;
+      trackEvent({
+        name: "menu_viewed",
+        params: { locale, count: products.length },
+      });
+    }
+  }, [loading, locale, products.length]);
+
+  useEffect(() => {
+    if (initialProducts !== undefined) return;
     async function fetchMenuData() {
       try {
         setLoading(true);
@@ -85,7 +161,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
       }
     }
     fetchMenuData();
-  }, []);
+  }, [initialProducts]);
 
   const handleAddToCart = async (e: React.MouseEvent, product: Product) => {
     e.preventDefault();
@@ -100,6 +176,10 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
       if (res.ok && json.success) {
         const count = typeof json.data?.itemCount === "number" ? json.data.itemCount : 0;
         window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count } }));
+        trackEvent({
+          name: "add_to_cart",
+          params: { locale, productId: product.id, productName: displayName(product) },
+        });
         setFeedbackToast({
           itemName: displayName(product),
           message: t.addedToCart,
@@ -152,6 +232,46 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
   const hasActiveFilters = searchQuery !== "" || selectedProtein !== "All" || selectedPriceRange !== "All" || selectedCategory !== "All";
   const selectedCategoryObj = categories.find((c) => c.id === selectedCategory || c.slug === selectedCategory);
 
+  const filterDefs: {
+    key: MenuFilterKey;
+    label: string;
+    value: string;
+    setter: (value: string) => void;
+    options: { v: string; l: string }[];
+  }[] = [
+    {
+      key: "protein",
+      label: t.protein,
+      value: selectedProtein,
+      setter: setSelectedProtein,
+      options: [
+        { v: "All", l: t.protein },
+        { v: "Beef", l: t.beef },
+        { v: "Chicken", l: t.chicken },
+        { v: "Pasta", l: t.pasta },
+      ],
+    },
+    {
+      key: "price",
+      label: t.price,
+      value: selectedPriceRange,
+      setter: setSelectedPriceRange,
+      options: [
+        { v: "All", l: t.price },
+        { v: "Under 150", l: t.u150 },
+        { v: "150 - 250", l: t.m150 },
+        { v: "Above 250", l: t.a250 },
+      ],
+    },
+    {
+      key: "category",
+      label: t.category,
+      value: selectedCategory,
+      setter: setSelectedCategory,
+      options: [{ v: "All", l: t.category }, ...categories.map((c) => ({ v: c.id, l: displayCatName(c) }))],
+    },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-white text-gray-900">
       {feedbackToast && (
@@ -196,13 +316,25 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-16">
         {/* HERO BANNER */}
-        <section className="w-full bg-[#FFEF43] rounded-b-[36px] sm:rounded-b-[48px] relative overflow-hidden flex items-center justify-center min-h-[220px] sm:min-h-[280px] md:min-h-[340px] shadow-xs mb-8">
+        <section className="w-full bg-[#FFEB3B] rounded-b-[36px] sm:rounded-b-[48px] relative overflow-hidden flex items-center justify-center min-h-[220px] sm:min-h-[280px] md:min-h-[340px] shadow-xs mb-8">
           <div className="absolute inset-0 w-full h-full pointer-events-none">
             <Image src="/menue/pattern.svg" alt="Sufra Graphic Pattern" fill className="object-cover object-center" priority />
           </div>
           <div className="relative z-10 w-full max-w-xl h-48 sm:h-64 md:h-72 flex items-center justify-center p-2">
-            <Image src="/menue/50d8cecb-f060-4ab5-a9f9-89415e01d469-Photoroom.png" alt="Sufra Promotional Dish" width={480} height={320} className="object-contain max-h-full drop-shadow-xl transform hover:scale-103 transition-transform duration-300" priority />
+            <Image src="/menue/50d8cecb-f060-4ab5-a9f9-89415e01d469-Photoroom.png" alt={isRtl ? "أطباق سفرة الجاهزة للطبخ" : "Sufra ready-to-cook Egyptian meal kits"} width={480} height={320} className="object-contain max-h-full drop-shadow-xl transform hover:scale-103 transition-transform duration-300" priority />
           </div>
+        </section>
+
+        {/* PAGE H1 HEADER */}
+        <section className="mb-6">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#ED1C24] tracking-tight mb-2">
+            {isRtl ? "منيو بوكسات الوجبات الجاهزة للطبخ" : "Ready-to-Cook Egyptian Meal Kits Menu"}
+          </h1>
+          <p className="text-sm sm:text-base text-gray-600 max-w-2xl">
+            {isRtl
+              ? "مكونات طازجة مقاسة بالجرام ووصفات مصرية أصيلة جاهزة للطبخ في البيت في ٣٠–٣٥ دقيقة."
+              : "Fresh pre-measured ingredients and authentic Egyptian recipes delivered ready to cook at home in under 35 minutes."}
+          </p>
         </section>
 
         {/* SEARCH + FILTERS */}
@@ -225,40 +357,89 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
             </div>
           </div>
 
-          <div className="w-full md:w-auto flex items-center gap-3 overflow-x-auto whitespace-nowrap pb-2 md:pb-0 scrollbar-none justify-start md:justify-end">
-            {[
-              { value: selectedProtein, setter: setSelectedProtein, label: t.protein, options: [{ v: "All", l: t.protein }, { v: "Beef", l: t.beef }, { v: "Chicken", l: t.chicken }, { v: "Pasta", l: t.pasta }] },
-              { value: selectedPriceRange, setter: setSelectedPriceRange, label: t.price, options: [{ v: "All", l: t.price }, { v: "Under 150", l: t.u150 }, { v: "150 - 250", l: t.m150 }, { v: "Above 250", l: t.a250 }] },
-            ].map((filter) => (
-              <div key={filter.label} className="relative shrink-0">
-                <select
-                  value={filter.value}
-                  onChange={(e) => filter.setter(e.target.value)}
-                  className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full ps-5 pe-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
-                  dir="auto"
-                >
-                  {filter.options.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-                </select>
-                <div className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-gray-500">
-                  <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
-                </div>
-              </div>
-            ))}
+          <div
+            ref={filtersWrapRef}
+            className="relative w-full md:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2 md:justify-end"
+          >
+            {filterDefs.map((filter) => {
+              const isOpen = openFilter === filter.key;
+              const isActive = filter.value !== "All";
+              const activeOption = filter.options.find((o) => o.v === filter.value);
+              return (
+                <div key={filter.key} className="relative shrink-0">
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      chipRefs.current[filter.key] = el;
+                    }}
+                    onClick={() => toggleFilter(filter.key)}
+                    aria-haspopup="listbox"
+                    aria-expanded={isOpen}
+                    aria-label={filter.label}
+                    className={`flex items-center gap-1.5 rounded-full border ps-3.5 pe-2.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-[#FDE8E8] border-[#ED1C24] text-[#ED1C24]"
+                        : "bg-gray-100/80 border-gray-200 text-gray-700 hover:bg-gray-200/60"
+                    }`}
+                  >
+                    <span dir="auto">{isActive && activeOption ? activeOption.l : filter.label}</span>
+                    <svg
+                      className={`w-3.5 h-3.5 fill-current transition-transform duration-150 ${isOpen ? "rotate-180" : ""}`}
+                      viewBox="0 0 20 20"
+                      aria-hidden="true"
+                    >
+                      <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
+                    </svg>
+                  </button>
 
-            <div className="relative shrink-0">
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="appearance-none bg-gray-100/80 border border-gray-200 rounded-full ps-5 pe-10 py-2 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-200/60 focus:outline-none cursor-pointer transition-colors"
-                dir="auto"
-              >
-                <option value="All">{t.category}</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{displayCatName(c)}</option>)}
-              </select>
-              <div className="pointer-events-none absolute end-3.5 top-1/2 -translate-y-1/2 text-gray-500">
-                <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
-              </div>
-            </div>
+                  {isOpen && (
+                    <div
+                      ref={panelRef}
+                      role="listbox"
+                      aria-label={filter.label}
+                      style={{
+                        left: panelLeft ?? 0,
+                        right: "auto",
+                        visibility: panelLeft === null ? "hidden" : "visible",
+                      }}
+                      className="absolute top-full mt-2 z-40 w-max min-w-[11rem] max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white p-1.5 shadow-xl ring-1 ring-black/5"
+                    >
+                      {filter.options.map((option) => {
+                        const isSelected = option.v === filter.value;
+                        return (
+                          <button
+                            key={option.v}
+                            type="button"
+                            role="option"
+                            aria-selected={isSelected}
+                            onClick={() => {
+                              filter.setter(option.v);
+                              setOpenFilter(null);
+                            }}
+                            className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-start text-xs sm:text-sm transition-colors cursor-pointer ${
+                              isSelected
+                                ? "bg-[#FDE8E8] text-[#ED1C24] font-bold"
+                                : "text-gray-700 font-medium hover:bg-[#FFF9C4]"
+                            }`}
+                          >
+                            <span dir="auto">{option.l}</span>
+                            {isSelected && (
+                              <svg className="w-3.5 h-3.5 shrink-0 fill-current" viewBox="0 0 20 20" aria-hidden="true">
+                                <path
+                                  fillRule="evenodd"
+                                  d="M16.707 5.293a1 1 0 010 1.414l-7.5 7.5a1 1 0 01-1.414 0l-3.5-3.5a1 1 0 111.414-1.414l2.793 2.793 6.793-6.793a1 1 0 011.414 0z"
+                                  clipRule="evenodd"
+                                />
+                              </svg>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -278,6 +459,9 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
               </div>
             )}
           </div>
+          <h2 className="text-xl sm:text-2xl font-extrabold text-gray-900 mb-3">
+            {isRtl ? "الأطباق المتاحة" : "Available Meal Kits"}
+          </h2>
           <p className="text-xs text-gray-500 font-medium ps-1">
             {filteredProducts.length} {t.results}
           </p>
@@ -295,7 +479,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
             <button onClick={clearAllFilters} className="text-[#ED1C24] font-bold text-sm underline hover:text-[#d0161d]">{t.clearFilters}</button>
           </div>
         ) : (
-          <section className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6 mb-20">
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-20">
             {filteredProducts.map((item, index) => {
               const bgVariant = index % 2 === 0 ? "yellow" : "red";
               const badgeBg = index % 2 === 0 ? "red" : "yellow";
@@ -305,16 +489,15 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
               return (
                 <div key={item.id} className="bg-white border border-gray-200/90 rounded-2xl p-3 flex flex-col justify-between shadow-xs hover:shadow-md transition-all duration-200 group">
                   <Link href={`${prefix}/products/${item.slug}`} className="block">
-                    <div className={`relative w-full h-44 rounded-xl flex items-center justify-center overflow-hidden mb-3.5 transition-transform duration-300 ${bgVariant === "yellow" ? "bg-[#FFEF43]" : "bg-[#ED1C24]"}`}>
-                      {item.discountBadge && (
-                        <div className={`absolute top-3 start-3 px-2.5 py-1 rounded-full text-[11px] font-black z-10 ${badgeBg === "yellow" ? "bg-[#FFEF43] text-black" : "bg-[#ED1C24] text-white"}`}>
-                          {item.discountBadge}
-                        </div>
-                      )}
-                      <div className="relative w-36 h-28 flex items-center justify-center transform group-hover:scale-105 transition-transform duration-300">
-                        <Image src={item.imageUrl || defaultMealImg} alt={name} width={140} height={110} className="object-contain drop-shadow-sm" />
-                      </div>
-                    </div>
+                    <MenuCardImage
+                      imageUrl={item.imageUrl}
+                      altText={isRtl ? (item.nameAr || item.name) : item.name}
+                      placeholderName={name}
+                      bgVariant={bgVariant}
+                      badgeText={item.discountBadge || undefined}
+                      badgeVariant={badgeBg}
+                      priority={index < 2}
+                    />
                   </Link>
 
                   <div className="px-1 flex-1 flex flex-col justify-between">
@@ -322,7 +505,7 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
                       <Link href={`${prefix}/products/${item.slug}`}>
                         <h3 dir="auto" className="text-2xl font-extrabold text-gray-900 leading-tight mb-1 group-hover:text-[#ED1C24] transition-colors">{name}</h3>
                       </Link>
-                      <p dir="auto" className="text-xs text-gray-500 font-medium mb-3 line-clamp-1">{desc}</p>
+                      <p dir="auto" className="text-xs text-gray-500 font-medium mb-3 line-clamp-2">{desc}</p>
                     </div>
 
                     <div className="flex items-center justify-between pt-1">
@@ -346,6 +529,33 @@ export default function MenuPageClient({ locale = "en", dict }: MenuPageClientPr
             })}
           </section>
         )}
+
+        {/* BROWSE CATEGORIES & GUIDES */}
+        <section className="border-t border-gray-200 pt-8 pb-6">
+          <h2 className="text-lg sm:text-xl font-extrabold text-gray-900 mb-3">
+            {isRtl ? "تصفّح حسب الفئة والأدلة" : "Explore by Category & Guide"}
+          </h2>
+          <div className="flex flex-wrap gap-2.5 text-xs sm:text-sm font-semibold">
+            <Link href={`${prefix}/category/hawawshi`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "بوكسات الحواوشي" : "Hawawshi Kits"}
+            </Link>
+            <Link href={`${prefix}/category/bechamel-and-pasta`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "البشاميل والمكرونة" : "Bechamel & Pasta"}
+            </Link>
+            <Link href={`${prefix}/category/chicken`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "وجبات الفراخ" : "Chicken Meal Kits"}
+            </Link>
+            <Link href={`${prefix}/category/beef`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "وجبات اللحوم" : "Beef Meal Kits"}
+            </Link>
+            <Link href={`${prefix}/delivery/alexandria`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "التوصيل في الإسكندرية" : "Alexandria Delivery"}
+            </Link>
+            <Link href={`${prefix}/guides/easy-home-cooking`} className="px-4 py-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-900 transition-colors">
+              {isRtl ? "دليل الطبخ السريع" : "Easy Home Cooking"}
+            </Link>
+          </div>
+        </section>
       </main>
     </div>
   );

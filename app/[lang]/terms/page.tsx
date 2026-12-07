@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { Metadata } from "next";
 import { getDictionary, type Locale } from "@/lib/i18n";
+import { constructMetadata } from "@/lib/seo/metadata";
 import { notFound } from "next/navigation";
 
 export async function generateMetadata({
@@ -11,12 +12,14 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { lang } = await params;
   const isAr = lang === "ar";
-  return {
+  return constructMetadata({
     title: isAr ? "الشروط والأحكام — سفرة" : "Terms & Conditions — Sufra",
     description: isAr
       ? "الشروط والأحكام الخاصة باشتراكات وطلبات بوكسات وجبات سفرة."
       : "Terms and conditions of service for Sufra meal kit subscriptions and online ordering.",
-  };
+    slug: isAr ? "/ar/terms" : "/en/terms",
+    locale: isAr ? "ar" : "en",
+  });
 }
 
 export default async function LocaleTermsPage({

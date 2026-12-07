@@ -4,6 +4,7 @@ import { constructMetadata } from "@/lib/seo/metadata";
 import { getDictionary, type Locale } from "@/lib/i18n";
 import { notFound } from "next/navigation";
 import FounderDetailView from "../../_Components/FounderDetailView";
+import { getFounders } from "@/lib/modules/founders/founderService";
 
 export async function generateMetadata({
   params,
@@ -17,7 +18,7 @@ export async function generateMetadata({
     description: isAr
       ? "تعرّف على المؤسسين خلف سفرة — جايبين بوكسات الوجبات المصرية الأصيلة جاهزة للطبخ لبيتك."
       : "Meet the founders behind Sufra - bringing authentic, ready-to-cook Egyptian meal kits directly to your doorstep.",
-    slug: isAr ? "/ar/founders" : "/founders",
+    slug: isAr ? "/ar/founders" : "/en/founders",
     locale: lang as Locale,
   });
 }
@@ -30,5 +31,6 @@ export default async function LocaleFoundersPage({
   const { lang } = await params;
   if (!["en", "ar"].includes(lang)) notFound();
   const locale = lang as Locale;
-  return <FounderDetailView locale={locale} />;
+  const founders = await getFounders();
+  return <FounderDetailView locale={locale} initialFounder={founders[0] ?? null} />;
 }

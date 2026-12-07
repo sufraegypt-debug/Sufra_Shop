@@ -1,7 +1,12 @@
 import { prisma } from "@/lib/db/prisma";
-import { getOrCreateCart } from "@/lib/modules/cart/cartService";
 import { z } from "zod";
 import { OrderStatus, PaymentStatus, PaymentMethod } from "@prisma/client";
+import { calculateServerProductPrice } from "@/lib/modules/pricing/pricingService";
+import {
+  deductOrderStockTransactional,
+  type OrderLineStockInput,
+  type SnapshotIngredientLine,
+} from "@/lib/modules/orders/stockService";
 
 export const CreateOrderSchema = z.object({
   addressId: z.string().min(1, "Shipping address is required"),
@@ -15,10 +20,35 @@ function generateOrderNumber(): string {
   return `SUFRA-${timestamp}-${random}`;
 }
 
+function parseCartQuantities(customizationJson: string): {
+  quantities: Record<string, number>;
+  selectedOptions: Array<{ groupId?: string; optionId?: string }>;
+} {
+  const quantities: Record<string, number> = {};
+  const selectedOptions: Array<{ groupId?: string; optionId?: string }> = [];
+  try {
+    const parsed = JSON.parse(customizationJson || "[]");
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (!entry || typeof entry !== "object") continue;
+        if (entry.type === "INGREDIENT_QUANTITY" && entry.ingredientId) {
+          quantities[String(entry.ingredientId)] = Number(entry.quantity);
+        } else if (entry.type === "REMOVED_INGREENT" || entry.type === "REMOVED_INGREDIENT") {
+          if (entry.ingredientId) quantities[String(entry.ingredientId)] = 0;
+        } else if (entry.optionId || entry.id) {
+          selectedOptions.push({ groupId: entry.groupId, optionId: entry.optionId || entry.id });
+        }
+      }
+    }
+  } catch {
+    // fallback defaults
+  }
+  return { quantities, selectedOptions };
+}
+
 export async function createOrder(userId: string, input: z.infer<typeof CreateOrderSchema>) {
   const validated = CreateOrderSchema.parse(input);
 
-  // 1. Verify Shipping Address
   const address = await prisma.address.findFirst({
     where: { id: validated.addressId, userId },
   });
@@ -27,19 +57,12 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
     throw new Error("ADDRESS_NOT_FOUND");
   }
 
-  // 2. Fetch User Cart
   const cart = await prisma.cart.findFirst({
     where: { userId },
     include: {
       items: {
         include: {
-          product: {
-            include: {
-              ingredients: {
-                include: { ingredient: true },
-              },
-            },
-          },
+          product: true,
         },
       },
     },
@@ -49,53 +72,70 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
     throw new Error("EMPTY_CART");
   }
 
-  // 3. Compute Stock Requirements & Check Ingredient Stock
-  const ingredientRequirements: Record<string, { name: string; required: number; available: number }> = {};
+  // Build authoritative server prices and bilingual + ingredient snapshots
+  let subtotalPiasters = 0;
+  const preparedLines: Array<{
+    productId: string;
+    productName: string;
+    productNameEn: string;
+    productNameAr: string;
+    quantity: number;
+    unitPrice: number;
+    basePriceSnapshotPiasters: number;
+    unitPriceSnapshotPiasters: number;
+    discountSnapshotPiasters: number;
+    ingredientsSnapshot: SnapshotIngredientLine[];
+    customizationData: string;
+    subtotal: number;
+    stockIngredients: Array<{ ingredientId: string; name: string; perItemQuantity: number }>;
+  }> = [];
 
-  for (const cartItem of cart.items) {
-    for (const pi of cartItem.product.ingredients) {
-      if (pi.isRequired) {
-        const requiredAmount = Number(pi.quantity) * cartItem.quantity;
-        const ingId = pi.ingredientId;
+  for (const item of cart.items) {
+    const { quantities, selectedOptions } = parseCartQuantities(item.customizationData);
+    const serverPricing = await calculateServerProductPrice({
+      productId: item.productId,
+      quantities,
+      selectedOptions,
+    });
 
-        if (!ingredientRequirements[ingId]) {
-          ingredientRequirements[ingId] = {
-            name: pi.ingredient.name,
-            required: 0,
-            available: Number(pi.ingredient.stockQuantity),
-          };
-        }
+    const lineTotalPiasters = serverPricing.finalUnitPiasters * item.quantity;
+    subtotalPiasters += lineTotalPiasters;
 
-        ingredientRequirements[ingId].required += requiredAmount;
-      }
-    }
-  }
+    const ingSnapshot: SnapshotIngredientLine[] = serverPricing.ingredientLines
+      .filter((line) => !line.removed)
+      .map((line) => ({
+        ingredientId: line.ingredientId,
+        nameEn: line.nameEn,
+        nameAr: line.nameAr,
+        quantity: line.clampedQuantity,
+        defaultQuantity: line.defaultQuantity,
+        unitPricePiasters: line.unitPricePiasters,
+        unitLabelEn: line.unitLabelEn,
+        unitLabelAr: line.unitLabelAr,
+      }));
 
-  // Verify stock sufficiency
-  for (const ingId in ingredientRequirements) {
-    const item = ingredientRequirements[ingId];
-    if (item.available < item.required) {
-      throw new Error(`OUT_OF_STOCK:${item.name}`);
-    }
-  }
-
-  // 4. Calculate Order Subtotal & Total
-  let subtotal = 0;
-  const orderItemsData = cart.items.map((item) => {
-    const unitPriceNum = Number(item.unitPrice);
-    const itemSubtotal = unitPriceNum * item.quantity;
-    subtotal += itemSubtotal;
-
-    return {
+    preparedLines.push({
       productId: item.productId,
       productName: item.product.name,
+      productNameEn: serverPricing.productNameEn,
+      productNameAr: serverPricing.productNameAr,
       quantity: item.quantity,
-      unitPrice: unitPriceNum,
+      unitPrice: serverPricing.finalUnitEgpExact,
+      basePriceSnapshotPiasters: serverPricing.basePricePiasters,
+      unitPriceSnapshotPiasters: serverPricing.finalUnitPiasters,
+      discountSnapshotPiasters: serverPricing.discountPiasters,
+      ingredientsSnapshot: ingSnapshot,
       customizationData: item.customizationData,
-      subtotal: itemSubtotal,
-    };
-  });
+      subtotal: lineTotalPiasters / 100,
+      stockIngredients: ingSnapshot.map((s) => ({
+        ingredientId: s.ingredientId,
+        name: s.nameEn,
+        perItemQuantity: s.quantity,
+      })),
+    });
+  }
 
+  const subtotal = subtotalPiasters / 100;
   const deliveryFee = 25.0;
   const total = subtotal + deliveryFee;
   const orderNumber = generateOrderNumber();
@@ -104,7 +144,19 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
   const initialOrderStatus = isCod ? OrderStatus.CONFIRMED : OrderStatus.PENDING;
   const initialPaymentStatus = PaymentStatus.PENDING;
 
-  // 5. Database Transaction: Create Order, OrderItems, Payment & Decrement Stock if COD
+  const shippingSnapshot = JSON.stringify({
+    fullName: address.fullName,
+    phone: address.phone,
+    governorate: address.governorate,
+    city: address.city,
+    area: address.area,
+    street: address.street,
+    building: address.building,
+    floor: address.floor,
+    apartment: address.apartment,
+    notes: validated.notes || address.notes,
+  });
+
   const order = await prisma.$transaction(async (tx) => {
     const newOrder = await tx.order.create({
       data: {
@@ -118,8 +170,29 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
         total,
         paymentStatus: initialPaymentStatus,
         paymentMethod: validated.paymentMethod as PaymentMethod,
+        shippingAddressSnapshot: shippingSnapshot,
+        statusTimeline: [
+          {
+            status: initialOrderStatus,
+            changedAt: new Date().toISOString(),
+            changedByName: "Checkout",
+          },
+        ],
         items: {
-          create: orderItemsData,
+          create: preparedLines.map((line) => ({
+            productId: line.productId,
+            productName: line.productName,
+            productNameEn: line.productNameEn,
+            productNameAr: line.productNameAr,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            basePriceSnapshotPiasters: line.basePriceSnapshotPiasters,
+            unitPriceSnapshotPiasters: line.unitPriceSnapshotPiasters,
+            discountSnapshotPiasters: line.discountSnapshotPiasters,
+            ingredientsSnapshot: line.ingredientsSnapshot as unknown as object[],
+            customizationData: line.customizationData,
+            subtotal: line.subtotal,
+          })),
         },
         payments: {
           create: {
@@ -137,22 +210,15 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
       },
     });
 
-    // If COD, immediately decrement ingredient stock
     if (isCod) {
-      for (const ingId in ingredientRequirements) {
-        const requiredAmount = ingredientRequirements[ingId].required;
-        await tx.ingredient.update({
-          where: { id: ingId },
-          data: {
-            stockQuantity: {
-              decrement: requiredAmount,
-            },
-          },
-        });
-      }
+      const stockInputs: OrderLineStockInput[] = newOrder.items.map((createdItem, idx) => ({
+        orderItemId: createdItem.id,
+        orderQuantity: createdItem.quantity,
+        ingredients: preparedLines[idx]?.stockIngredients || [],
+      }));
+      await deductOrderStockTransactional(tx, newOrder.id, stockInputs);
     }
 
-    // Clear user cart
     await tx.cartItem.deleteMany({
       where: { cartId: cart.id },
     });

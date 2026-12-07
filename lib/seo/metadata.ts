@@ -24,36 +24,42 @@ export function constructMetadata({
   title,
   description = DEFAULT_DESCRIPTION,
   slug = "",
-  image = `${SITE_URL}/sufraLogoRed.svg`,
+  image,
   noIndex = false,
   type = "website",
   locale = "en",
   alternates: altUrls,
 }: MetadataOptions = {}): Metadata {
-  const url = `${SITE_URL}${slug ? (slug.startsWith("/") ? slug : `/${slug}`) : ""}`;
+  let cleanPath = slug ? (slug.startsWith("/") ? slug : `/${slug}`) : "";
+  if (cleanPath === "/" || cleanPath === "/ar" || cleanPath === "/en") {
+    cleanPath = "";
+  } else if (cleanPath.startsWith("/ar/") || cleanPath.startsWith("/en/")) {
+    cleanPath = cleanPath.slice(3);
+  }
+  if (cleanPath.length > 1) {
+    cleanPath = cleanPath.replace(/\/+$/, "");
+  }
+
+  const canonicalPath = `/${locale}${cleanPath}`;
+  const url = `${SITE_URL}${canonicalPath}`;
   const fullTitle = title ? `${title}` : DEFAULT_TITLE;
   const ogLocale = locale === "ar" ? "ar_EG" : "en_EG";
+  const alternateOgLocale = locale === "ar" ? ["en_EG"] : ["ar_EG"];
 
-  // Build hreflang alternates
+  // Ensure Open Graph image is always a raster PNG/JPG/WebP (never .svg)
+  const isRasterImage = Boolean(
+    image && !image.toLowerCase().split("?")[0].endsWith(".svg")
+  );
+  const resolvedImage = isRasterImage
+    ? (image!.startsWith("http") ? image! : `${SITE_URL}${image!.startsWith("/") ? image! : `/${image!}`}`)
+    : `${SITE_URL}/api/og?lang=${locale}&title=${encodeURIComponent(fullTitle)}`;
+
+  // Build reciprocal hreflang alternates for indexable pages
   const hreflangAlternates: Record<string, string> = {};
-  if (altUrls?.en) {
-    hreflangAlternates["en"] = altUrls.en;
-  }
-  if (altUrls?.ar) {
-    hreflangAlternates["ar"] = altUrls.ar;
-  }
-
-  // Auto-derive counterpart URL from slug when no explicit alternates given
-  if (!altUrls?.en && !altUrls?.ar && slug) {
-    let cleanSlug = slug;
-    if (cleanSlug === "/ar" || cleanSlug === "/en") {
-      cleanSlug = "/";
-    } else if (cleanSlug.startsWith("/ar/") || cleanSlug.startsWith("/en/")) {
-      cleanSlug = cleanSlug.slice(3);
-    }
-    hreflangAlternates["en"] = `${SITE_URL}/en${cleanSlug === "/" ? "" : cleanSlug}`;
-    hreflangAlternates["ar"] = `${SITE_URL}/ar${cleanSlug === "/" ? "" : cleanSlug}`;
-    hreflangAlternates["x-default"] = `${SITE_URL}/en${cleanSlug === "/" ? "" : cleanSlug}`;
+  if (!noIndex) {
+    hreflangAlternates["en"] = altUrls?.en || `${SITE_URL}/en${cleanPath}`;
+    hreflangAlternates["ar"] = altUrls?.ar || `${SITE_URL}/ar${cleanPath}`;
+    hreflangAlternates["x-default"] = `${SITE_URL}/ar`;
   }
 
   return {
@@ -80,10 +86,11 @@ export function constructMetadata({
       url,
       siteName: SITE_NAME,
       locale: ogLocale,
+      alternateLocale: alternateOgLocale,
       type,
       images: [
         {
-          url: image,
+          url: resolvedImage,
           width: 1200,
           height: 630,
           alt: title || SITE_NAME,
@@ -94,7 +101,7 @@ export function constructMetadata({
       card: "summary_large_image",
       title: fullTitle,
       description,
-      images: [image],
+      images: [resolvedImage],
       creator: "@SufraEgypt",
     },
     robots: noIndex

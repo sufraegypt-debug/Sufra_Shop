@@ -16,7 +16,7 @@ export async function generateMetadata({
     description: isAr
       ? "تعاون مع سفرة في اشتراكات بوكسات الوجبات للشركات، التعاون مع العلامات التجارية، وشراكات سلسلة الغذاء المستدامة في مصر."
       : "Partner with Sufra for corporate meal kit subscriptions, brand collaborations, and sustainable food supply chain partnerships in Egypt.",
-    slug: isAr ? "/ar/partnerships" : "/partnerships",
+    slug: isAr ? "/ar/partnerships" : "/en/partnerships",
     locale: lang as Locale,
   });
 }

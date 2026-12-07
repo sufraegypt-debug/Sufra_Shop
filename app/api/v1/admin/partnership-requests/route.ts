@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/middleware/authGuard";
+import { requireAdminAccess } from "@/lib/middleware/authGuard";
 import { getAdminPartnershipRequests } from "@/lib/modules/admin/adminService";
 import { PartnershipRequestStatus } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const adminUser = requireAdmin(req);
+  const adminUser = await requireAdminAccess(req, "read");
   if (adminUser instanceof NextResponse) return adminUser;
 
   try {
@@ -26,9 +26,10 @@ export async function GET(req: Request) {
       data: result.items,
       pagination: result.pagination,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch partnership requests.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to fetch partnership requests." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

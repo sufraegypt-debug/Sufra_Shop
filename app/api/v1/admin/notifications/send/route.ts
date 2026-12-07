@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/middleware/authGuard";
+import { requireAdminAccess } from "@/lib/middleware/authGuard";
 import { sendPushCampaign } from "@/lib/modules/notifications/pushService";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  const adminUser = requireAdmin(req);
+  const adminUser = await requireAdminAccess(req, "marketing.write");
   if (adminUser instanceof NextResponse) return adminUser;
 
   try {
@@ -26,15 +26,16 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json(result);
-  } catch (error: any) {
-    if (error.message === "TEMPLATE_NOT_FOUND") {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to send push notifications.";
+    if (message === "TEMPLATE_NOT_FOUND") {
       return NextResponse.json(
         { success: false, error: "NOT_FOUND", message: "Notification template not found." },
         { status: 404 }
       );
     }
 
-    if (error.message === "SYSTEM_TEMPLATE_NOT_ALLOWED") {
+    if (message === "SYSTEM_TEMPLATE_NOT_ALLOWED") {
       return NextResponse.json(
         {
           success: false,
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to send push notifications." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

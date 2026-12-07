@@ -1,15 +1,18 @@
 import { Metadata } from "next";
-import { prisma } from "@/lib/db/prisma";
 import { constructMetadata } from "@/lib/seo/metadata";
 import {
   getProductSchema,
   getRecipeSchema,
   getBreadcrumbSchema,
-} from "@/lib/seo/schema";
+  normalizePublicCategoryName,
+} from "@/lib/seo/structuredData";
 import ProductDetailClient from "../../../products/[slug]/ProductDetailClient";
 import { getDictionary, type Locale } from "@/lib/i18n";
-import { getProductArabicCopy } from "@/lib/i18n.catalog";
 import { notFound } from "next/navigation";
+import {
+  getProductByIdOrSlug,
+  getProducts,
+} from "@/lib/modules/products/productService";
 
 export const dynamic = "force-dynamic";
 
@@ -20,12 +23,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { lang, slug } = await params;
   const isAr = lang === "ar";
+  const locale = (isAr ? "ar" : "en") as Locale;
 
   try {
-    const product = await prisma.product.findUnique({
-      where: { slug },
-      include: { images: true, category: true },
-    });
+    const product = await getProductByIdOrSlug(slug);
 
     if (!product) {
       return constructMetadata({
@@ -33,38 +34,33 @@ export async function generateMetadata({
         description: isAr
           ? "بوكس الوجبة المطلوب غير موجود."
           : "The requested Sufra meal kit could not be found.",
+        slug: `/${locale}/products/${slug}`,
+        locale,
         noIndex: true,
       });
     }
 
     const image =
-      product.images.find((img) => img.isPrimary)?.imageUrl ||
-      product.imageUrl ||
-      undefined;
-
-    // Use Arabic name/description if available, fall back to English
-    const arCopy = getProductArabicCopy(
-      product.slug,
-      product.name,
-      product.shortDescription,
-      product.description
-    );
-    const name = isAr ? arCopy.nameAr : product.name;
+      (product.images && product.images[0]) || product.imageUrl || undefined;
+    const name = isAr && product.nameAr ? product.nameAr : product.name;
     const desc =
-      (isAr ? arCopy.shortDescriptionAr || arCopy.descriptionAr : product.shortDescription || product.description) ||
+      (isAr
+        ? product.shortDescriptionAr || product.descriptionAr
+        : product.shortDescription || product.description) ||
       `${isAr ? "اطبخ" : "Cook"} ${name} ${isAr ? "في البيت مع مكونات طازجة من سفرة." : "at home with fresh pre-measured ingredients from Sufra."}`;
 
     return constructMetadata({
       title: isAr ? `${name} — بوكس جاهز للطبخ` : `${product.name} Meal Kit`,
       description: desc,
-      slug: isAr ? `/ar/products/${product.slug}` : `/products/${product.slug}`,
+      slug: `/${locale}/products/${product.slug}`,
       image,
-      locale: lang as Locale,
+      locale,
     });
   } catch {
     return constructMetadata({
       title: isAr ? "بوكس وجبة سفرة" : "Sufra Meal Kit",
-      slug: isAr ? `/ar/products/${slug}` : `/products/${slug}`,
+      slug: `/${locale}/products/${slug}`,
+      locale,
     });
   }
 }
@@ -81,61 +77,75 @@ export default async function LocaleProductDetailPage({
   const dict = await getDictionary(locale);
   const isAr = locale === "ar";
 
-  let productSchemaJson = null;
-  let recipeSchemaJson = null;
-  let breadcrumbSchemaJson = null;
+  let initialProduct: Awaited<ReturnType<typeof getProductByIdOrSlug>> = null;
+  let initialRecommendations: Awaited<ReturnType<typeof getProducts>> = [];
 
   try {
-    const product = await prisma.product.findUnique({
-      where: { slug },
-      include: {
-        images: true,
-        category: true,
-        ingredients: { include: { ingredient: true } },
-      },
-    });
-
-    if (product) {
-      const primaryImage =
-        product.images.find((img) => img.isPrimary)?.imageUrl ||
-        product.imageUrl ||
-        undefined;
-      const parsedIngredients = product.ingredients.map((pi) => ({
-        name: pi.ingredient.name,
-        quantity: Number(pi.quantity),
-        unit: pi.unit,
-      }));
-
-      const productSchemaInput = {
-        name: product.name,
-        description: product.description || product.shortDescription || undefined,
-        slug: product.slug,
-        imageUrl: primaryImage,
-        basePrice: Number(product.basePrice),
-        discountedPrice: Number(product.discountedPrice),
-        inStock: product.isActive,
-        categoryName: product.category?.name,
-        ingredients: parsedIngredients,
-        prepTimeMinutes: product.prepTime,
-        recipeVideoUrl: product.recipeVideoUrl || undefined,
-      };
-
-      productSchemaJson = JSON.stringify(getProductSchema(productSchemaInput));
-      recipeSchemaJson = JSON.stringify(getRecipeSchema(productSchemaInput));
-      breadcrumbSchemaJson = JSON.stringify(
-        getBreadcrumbSchema([
-          { name: isAr ? "الرئيسية" : "Home", url: isAr ? "/ar" : "/" },
-          { name: isAr ? "المنيو" : "Menu", url: isAr ? "/ar/menu" : "/menu" },
-          {
-            name: product.name,
-            url: isAr ? `/ar/products/${product.slug}` : `/products/${product.slug}`,
-          },
-        ])
-      );
-    }
+    const [prod, featured] = await Promise.all([
+      getProductByIdOrSlug(slug),
+      getProducts({ isFeatured: true }),
+    ]);
+    initialProduct = prod;
+    const pool = featured.length > 0 ? featured : await getProducts();
+    initialRecommendations = pool.filter((p) => p.slug !== slug).slice(0, 4);
   } catch (err) {
-    console.error("Failed to load product schema:", err);
+    console.error("Failed to load product detail:", err);
   }
+
+  if (!initialProduct) {
+    notFound();
+  }
+
+  const parsedIngredients = (initialProduct.ingredients || []).map((pi) => ({
+    name: isAr && pi.nameAr ? pi.nameAr : pi.name,
+    quantity: Number(pi.quantity),
+    unit: isAr && pi.unitLabelAr ? pi.unitLabelAr : pi.unit,
+  }));
+
+  const resolvedSteps =
+    isAr && initialProduct.recipe?.stepsAr && initialProduct.recipe.stepsAr.length > 0
+      ? initialProduct.recipe.stepsAr
+      : initialProduct.recipe?.steps && initialProduct.recipe.steps.length > 0
+        ? initialProduct.recipe.steps
+        : [];
+
+  const cleanCategoryName = normalizePublicCategoryName(initialProduct.category?.name);
+
+  const productSchemaInput = {
+    name: isAr && initialProduct.nameAr ? initialProduct.nameAr : initialProduct.name,
+    description:
+      (isAr
+        ? initialProduct.shortDescriptionAr || initialProduct.descriptionAr
+        : initialProduct.shortDescription || initialProduct.description) ||
+      undefined,
+    slug: initialProduct.slug,
+    imageUrl: initialProduct.imageUrl || undefined,
+    basePrice: Number(initialProduct.basePrice),
+    discountedPrice: Number(initialProduct.discountedPrice),
+    inStock: !initialProduct.isOutOfStock,
+    categoryName: cleanCategoryName,
+    ingredients: parsedIngredients,
+    steps: resolvedSteps,
+    prepTimeMinutes: initialProduct.prepTime,
+    servingsDefault: initialProduct.servingsDefault,
+    recipeVideoUrl: initialProduct.recipe?.videoUrl || undefined,
+  };
+
+  const productSchemaJson = JSON.stringify(getProductSchema(productSchemaInput, locale));
+  const recipeSchemaObj = getRecipeSchema(productSchemaInput, locale);
+  const recipeSchemaJson = recipeSchemaObj ? JSON.stringify(recipeSchemaObj) : null;
+  const breadcrumbSchemaJson = JSON.stringify(
+    getBreadcrumbSchema([
+      { name: isAr ? "الرئيسية" : "Home", url: isAr ? "/ar" : "/en" },
+      { name: isAr ? "المنيو" : "Menu", url: isAr ? "/ar/menu" : "/en/menu" },
+      {
+        name: productSchemaInput.name,
+        url: isAr
+          ? `/ar/products/${initialProduct.slug}`
+          : `/en/products/${initialProduct.slug}`,
+      },
+    ])
+  );
 
   return (
     <>
@@ -162,6 +172,8 @@ export default async function LocaleProductDetailPage({
         locale={locale}
         dict={dict.product}
         comingSoonDict={dict.comingSoon}
+        initialProduct={initialProduct as any}
+        initialRecommendations={initialRecommendations as any}
       />
     </>
   );

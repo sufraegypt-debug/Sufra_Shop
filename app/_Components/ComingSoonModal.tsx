@@ -120,7 +120,7 @@ export default function ComingSoonModal({
         aria-describedby="coming-soon-body"
         dir={isRtl ? "rtl" : "ltr"}
         onClick={(e) => e.stopPropagation()}
-        className={`relative w-full max-w-md bg-[#FFEF43] text-black rounded-2xl sm:rounded-3xl p-7 sm:p-10 shadow-2xl text-center ${
+        className={`relative w-full max-w-md bg-[#FFEB3B] text-black rounded-2xl sm:rounded-3xl p-7 sm:p-10 shadow-2xl text-center ${
           isRtl ? "font-cairo" : "font-poppins"
         }`}
       >

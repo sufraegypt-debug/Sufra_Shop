@@ -23,7 +23,9 @@ function getCloudinaryConfig() {
           }
         });
       }
-    } catch (e) {}
+    } catch {
+      // ignore fallback read errors
+    }
   }
 
   return { cloudName, apiKey, apiSecret };
@@ -40,10 +42,14 @@ cloudinary.config({
 export interface CloudinaryUploadResult {
   secureUrl: string;
   publicId: string;
+  width: number;
+  height: number;
+  bytes: number;
+  dominantColor: string | null;
 }
 
 /**
- * Uploads an image Buffer to Cloudinary server-side.
+ * Uploads an image Buffer to Cloudinary server-side and returns dimensions + dominant color.
  */
 export async function uploadImageToCloudinary(
   buffer: Buffer,
@@ -54,15 +60,25 @@ export async function uploadImageToCloudinary(
       {
         folder,
         resource_type: "image",
+        colors: true,
         allowed_formats: ["jpg", "jpeg", "png", "webp"],
       },
       (error, result) => {
         if (error || !result) {
           return reject(error || new Error("Failed to upload image to Cloudinary"));
         }
+        const colors = (result as { colors?: Array<[string, number]> }).colors;
+        const dominantColor =
+          Array.isArray(colors) && colors.length > 0 && typeof colors[0][0] === "string"
+            ? colors[0][0]
+            : null;
         resolve({
           secureUrl: result.secure_url,
           publicId: result.public_id,
+          width: Number(result.width || 0),
+          height: Number(result.height || 0),
+          bytes: Number(result.bytes || 0),
+          dominantColor,
         });
       }
     );

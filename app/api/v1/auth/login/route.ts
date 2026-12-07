@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { loginUser } from "@/lib/modules/auth/authService";
 import { getGuestCartSessionId, GUEST_CART_COOKIE_NAME } from "@/lib/middleware/authGuard";
 import { mergeGuestCartToUser } from "@/lib/modules/cart/cartService";
+import { isAdminRole } from "@/lib/admin/roles";
 import { ZodError } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
       token: result.token,
     });
 
-    const isAdmin = result.user.role === "ADMIN";
+    const isAdmin = isAdminRole(result.user.role);
     response.cookies.set("sufra_token", result.token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -52,6 +53,39 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", details: error.issues },
         { status: 400 }
+      );
+    }
+
+    if (message === "TOTP_REQUIRED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "TOTP_REQUIRED",
+          message: "Two-factor authentication code required.",
+        },
+        { status: 401 }
+      );
+    }
+
+    if (message === "INVALID_TOTP_CODE") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INVALID_TOTP_CODE",
+          message: "Invalid 6-digit two-factor code.",
+        },
+        { status: 401 }
+      );
+    }
+
+    if (message === "ACCOUNT_DISABLED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "ACCOUNT_DISABLED",
+          message: "This account has been deactivated.",
+        },
+        { status: 403 }
       );
     }
 
