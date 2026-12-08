@@ -32,7 +32,13 @@ const KNOWN_BARE_ROUTES = new Set([
   "delivery",
   "guides",
   "subscription",
+  "about",
 ]);
+
+// Product slugs that changed after launch -> current slug, so old links keep resolving
+const LEGACY_PRODUCT_SLUGS: Record<string, string> = {
+  bechamel: "bachamel-ready-to-cook",
+};
 
 function getPreferredLocale(req: NextRequest): "en" | "ar" {
   const cookieLocale = req.cookies.get("NEXT_LOCALE")?.value;
@@ -192,6 +198,16 @@ export function proxy(req: NextRequest) {
   // Legacy /subscription -> /ar/plans in one hop
   if (firstSegment === "subscription") {
     return redirect308("/ar/plans");
+  }
+
+  // Legacy product slugs -> current slug, keeping the requested locale in one 308 hop
+  const localePrefix = firstSegment === "en" || firstSegment === "ar" ? firstSegment : "";
+  const productPath = localePrefix ? segments.slice(2) : segments.slice(1);
+  if (productPath[0] === "products" && productPath.length === 2) {
+    const canonicalSlug = LEGACY_PRODUCT_SLUGS[productPath[1]];
+    if (canonicalSlug) {
+      return redirect308(`/${localePrefix || "ar"}/products/${canonicalSlug}`);
+    }
   }
 
   // Known bare root routes without locale prefix -> /ar/... with 308
