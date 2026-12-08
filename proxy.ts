@@ -32,6 +32,7 @@ const KNOWN_BARE_ROUTES = new Set([
   "delivery",
   "guides",
   "subscription",
+  "about",
 ]);
 
 function getPreferredLocale(req: NextRequest): "en" | "ar" {
