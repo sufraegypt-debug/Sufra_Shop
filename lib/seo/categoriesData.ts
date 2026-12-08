@@ -10,6 +10,7 @@ export interface SeoCategoryConfig {
   introAr: string;
   keywords: string[];
   prepTimeRange: string;
+  noIndex?: boolean;
 }
 
 export const SEO_CATEGORIES: Record<string, SeoCategoryConfig> = {
@@ -63,6 +64,7 @@ export const SEO_CATEGORIES: Record<string, SeoCategoryConfig> = {
       "تضم وجبات الفراخ من سفرة دواجن حلال ١٠٠٪ مقطعة ومغلفة مبردة مع الصوصات والتوابل والأطباق الجانبية جاهزة على الطاسة أو الفرن.",
     keywords: ["chicken", "shish", "pane", "فراخ", "دجاج"],
     prepTimeRange: "20–30 min",
+    noIndex: true,
   },
   beef: {
     slug: "beef",
