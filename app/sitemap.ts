@@ -1,7 +1,7 @@
 import { MetadataRoute } from "next";
 import { prisma } from "@/lib/db/prisma";
 import { SITE_URL } from "@/lib/seo/metadata";
-import { SEO_CATEGORY_SLUGS } from "@/lib/seo/categoriesData";
+import { SEO_CATEGORIES, SEO_CATEGORY_SLUGS } from "@/lib/seo/categoriesData";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,8 @@ const SITE_LAUNCH_REVISION = new Date("2026-12-06T00:00:00.000Z");
 const STATIC_PATHS = [
   { route: "", priority: 1.0, changeFrequency: "weekly" as const, lastModified: SITE_LAUNCH_REVISION },
   { route: "/menu", priority: 0.9, changeFrequency: "daily" as const, lastModified: SITE_LAUNCH_REVISION },
-  ...SEO_CATEGORY_SLUGS.map((slug) => ({
+  // Categories flagged noIndex (no live products yet) stay out of the sitemap
+  ...SEO_CATEGORY_SLUGS.filter((slug) => !SEO_CATEGORIES[slug].noIndex).map((slug) => ({
     route: `/category/${slug}`,
     priority: 0.85,
     changeFrequency: "weekly" as const,
