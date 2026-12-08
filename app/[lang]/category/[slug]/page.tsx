@@ -32,6 +32,7 @@ export async function generateMetadata({
     description: isAr ? cat.metaDescAr : cat.metaDescEn,
     slug: `/${isAr ? "ar" : "en"}/category/${cat.slug}`,
     locale: isAr ? "ar" : "en",
+    noIndex: cat.noIndex,
   });
 }
 
