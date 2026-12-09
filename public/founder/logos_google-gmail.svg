@@ -1,0 +1,30 @@
+<svg width="28" height="22" viewBox="0 0 28 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_676_773)">
+<path d="M6.0459 2.82324H0.000466645V20.0781C0.000466645 21.1176 0.855259 21.9604 1.90955 21.9604H5.09136C5.34452 21.9604 5.58731 21.8613 5.76632 21.6848C5.94533 21.5083 6.0459 21.2689 6.0459 21.0193V2.82324Z" fill="url(#paint0_linear_676_773)"/>
+<path d="M21.9545 2.82324H28V20.0781C28 21.1175 27.1451 21.9604 26.0909 21.9604H22.9091C22.7838 21.9605 22.6596 21.9361 22.5438 21.8888C22.428 21.8415 22.3227 21.7722 22.2341 21.6848C22.1454 21.5974 22.0751 21.4936 22.0272 21.3794C21.9792 21.2652 21.9545 21.1428 21.9545 21.0192V2.82324Z" fill="#FC413D"/>
+<path d="M23.0322 0.699021C24.3102 -0.360112 26.2169 -0.197289 27.2911 1.06278C28.3652 2.3227 28.2001 4.20269 26.9221 5.26198L14.8189 15.2932C14.5895 15.4832 14.2995 15.5874 13.9999 15.5874C13.7004 15.5874 13.4104 15.4832 13.181 15.2932L1.07775 5.26183C-0.200059 4.20269 -0.365196 2.3227 0.708982 1.06263C1.78316 -0.197289 3.68986 -0.360112 4.96767 0.699021L14 8.18511L23.0322 0.699021Z" fill="url(#paint1_linear_676_773)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_676_773" x1="3.02318" y1="2.82324" x2="3.02318" y2="21.9604" gradientUnits="userSpaceOnUse">
+<stop stop-color="#60D673"/>
+<stop offset="0.17" stop-color="#42C868"/>
+<stop offset="0.39" stop-color="#0EBC5F"/>
+<stop offset="0.62" stop-color="#00A9BB"/>
+<stop offset="0.86" stop-color="#3C90FF"/>
+<stop offset="1" stop-color="#3186FF"/>
+</linearGradient>
+<linearGradient id="paint1_linear_676_773" x1="28" y1="3.15768" x2="7.39539e-05" y2="3.15768" gradientUnits="userSpaceOnUse">
+<stop offset="0.08" stop-color="#FF63A0"/>
+<stop offset="0.3" stop-color="#FC413D"/>
+<stop offset="0.5" stop-color="#FC413D"/>
+<stop offset="0.65" stop-color="#FC413D"/>
+<stop offset="0.72" stop-color="#FC5C30"/>
+<stop offset="0.86" stop-color="#FEB10C"/>
+<stop offset="0.91" stop-color="#FEC700"/>
+<stop offset="0.96" stop-color="#FFDB0F"/>
+</linearGradient>
+<clipPath id="clip0_676_773">
+<rect width="28" height="22" fill="white" transform="matrix(-1 0 0 1 28 0)"/>
+</clipPath>
+</defs>
+</svg>
