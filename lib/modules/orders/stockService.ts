@@ -169,12 +169,24 @@ export async function deductOrderStockTransactional(
         available: current,
       });
     }
-    lockedMap[entry.ingredientId].stockQuantity = nextBalance;
-
-    await tx.ingredient.update({
-      where: { id: entry.ingredientId },
-      data: { stockQuantity: nextBalance },
+    const deduction = await tx.ingredient.updateMany({
+      where: {
+        id: entry.ingredientId,
+        stockQuantity: { gte: entry.deductQty },
+      },
+      data: { stockQuantity: { decrement: entry.deductQty } },
     });
+
+    if (deduction.count !== 1) {
+      throw new InsufficientStockError({
+        ingredientId: entry.ingredientId,
+        ingredientName: lockedMap[entry.ingredientId].name,
+        required: entry.deductQty,
+        available: current,
+      });
+    }
+
+    lockedMap[entry.ingredientId].stockQuantity = nextBalance;
 
     await tx.stockMovement.create({
       data: {

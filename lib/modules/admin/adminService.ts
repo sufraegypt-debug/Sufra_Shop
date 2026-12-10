@@ -924,6 +924,10 @@ export async function updateAdminOrderStatus(
   id: string,
   data: { status?: OrderStatus; paymentStatus?: PaymentStatus }
 ) {
+  if (data.paymentStatus === PaymentStatus.PAID) {
+    throw new Error("PAYMENT_RECORD_REQUIRED");
+  }
+
   const updateData: any = {};
   if (data.status && Object.values(OrderStatus).includes(data.status)) {
     updateData.status = data.status;

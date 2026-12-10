@@ -124,6 +124,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const existing = await prisma.order.findUnique({
       where: { id },
       include: {
+        payments: true,
         items: {
           include: {
             product: {
@@ -141,13 +142,39 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       );
     }
 
+    const paymentToMarkPaid = existing.payments.find(
+      (payment) =>
+        payment.status === PaymentStatus.PENDING ||
+        payment.status === PaymentStatus.PENDING_VERIFICATION
+    );
+    const hasPaidPayment = existing.payments.some(
+      (payment) => payment.status === PaymentStatus.PAID
+    );
+    if (
+      nextPaymentStatus === PaymentStatus.PAID &&
+      !paymentToMarkPaid &&
+      !hasPaidPayment
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "PAYMENT_RECORD_REQUIRED",
+          message: "A pending payment record is required before marking this order as paid.",
+        },
+        { status: 409 }
+      );
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
+      const targetStatus =
+        nextStatus ||
+        (nextPaymentStatus === PaymentStatus.PAID ? OrderStatus.CONFIRMED : undefined);
       const timeline = Array.isArray(existing.statusTimeline)
         ? [...existing.statusTimeline]
         : [];
-      if (nextStatus && nextStatus !== existing.status) {
+      if (targetStatus && targetStatus !== existing.status) {
         timeline.push({
-          status: nextStatus,
+          status: targetStatus,
           changedAt: new Date().toISOString(),
           changedById: adminUser.userId,
           changedByName: adminUser.fullName,
@@ -157,18 +184,31 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       const ord = await tx.order.update({
         where: { id },
         data: {
-          ...(nextStatus ? { status: nextStatus } : {}),
+          ...(targetStatus ? { status: targetStatus } : {}),
           ...(nextPaymentStatus ? { paymentStatus: nextPaymentStatus } : {}),
           lastUpdatedById: adminUser.userId,
           statusTimeline: timeline as object[],
         },
       });
 
+      if (nextPaymentStatus === PaymentStatus.PAID && paymentToMarkPaid) {
+        await tx.payment.update({
+          where: { id: paymentToMarkPaid.id },
+          data: {
+            status: PaymentStatus.PAID,
+            paidAt: new Date(),
+            reviewedById: adminUser.userId,
+            reviewedAt: new Date(),
+          },
+        });
+      }
+
       const shouldDeductStock =
-        nextStatus &&
-        ["CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED"].includes(
-          nextStatus
-        ) &&
+        (nextPaymentStatus === PaymentStatus.PAID ||
+          (targetStatus &&
+            ["CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED"].includes(
+              targetStatus
+            ))) &&
         !existing.stockDeductedAt;
 
       if (shouldDeductStock) {

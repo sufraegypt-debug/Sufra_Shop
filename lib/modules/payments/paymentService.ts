@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/db/prisma";
 import { OrderStatus, PaymentStatus } from "@prisma/client";
+import {
+  deductOrderStockTransactional,
+  type OrderLineStockInput,
+  type SnapshotIngredientLine,
+} from "@/lib/modules/orders/stockService";
 
 export interface WebhookPaymentPayload {
   orderId: string;
@@ -12,90 +17,55 @@ export interface WebhookPaymentPayload {
 export async function processPaymentWebhook(payload: WebhookPaymentPayload) {
   const { orderId, transactionId, provider, status } = payload;
 
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: {
-      items: {
-        include: {
-          product: {
-            include: {
-              ingredients: true,
-            },
-          },
-        },
+  return await prisma.$transaction(async (tx) => {
+    const transition = await tx.order.updateMany({
+      where: {
+        id: orderId,
+        paymentStatus: { not: PaymentStatus.PAID },
       },
-      payments: true,
-    },
-  });
+      data:
+        status === "PAID"
+          ? { status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PAID }
+          : { paymentStatus: PaymentStatus.FAILED },
+    });
 
-  if (!order) {
-    throw new Error("ORDER_NOT_FOUND");
-  }
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
 
-  if (status === "PAID") {
-    // If order was already paid, return
-    if (order.paymentStatus === PaymentStatus.PAID) {
+    if (!order) {
+      throw new Error("ORDER_NOT_FOUND");
+    }
+
+    if (transition.count === 0) {
       return order;
     }
 
-    return await prisma.$transaction(async (tx) => {
-      // 1. Update Order status
-      const updatedOrder = await tx.order.update({
-        where: { id: orderId },
-        data: {
-          status: OrderStatus.CONFIRMED,
-          paymentStatus: PaymentStatus.PAID,
-        },
-      });
-
-      // 2. Update Payment record
-      await tx.payment.updateMany({
-        where: { orderId },
-        data: {
-          status: PaymentStatus.PAID,
-          transactionId,
-          provider,
-          paidAt: new Date(),
-        },
-      });
-
-      // 3. Decrement Ingredient Stock for Card/Wallet orders
-      for (const item of order.items) {
-        for (const pi of item.product.ingredients) {
-          if (pi.isRequired) {
-            const requiredAmount = Number(pi.quantity) * item.quantity;
-            await tx.ingredient.update({
-              where: { id: pi.ingredientId },
-              data: {
-                stockQuantity: {
-                  decrement: requiredAmount,
-                },
-              },
-            });
-          }
-        }
-      }
-
-      return updatedOrder;
-    });
-  } else {
-    // Payment failed
-    await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        paymentStatus: PaymentStatus.FAILED,
-      },
-    });
-
-    await prisma.payment.updateMany({
+    await tx.payment.updateMany({
       where: { orderId },
-      data: {
-        status: PaymentStatus.FAILED,
-        transactionId,
-        provider,
-      },
+      data:
+        status === "PAID"
+          ? { status: PaymentStatus.PAID, transactionId, provider, paidAt: new Date() }
+          : { status: PaymentStatus.FAILED, transactionId, provider },
     });
 
-    return await prisma.order.findUnique({ where: { id: orderId } });
-  }
+    if (status === "PAID") {
+      const stockInputs: OrderLineStockInput[] = order.items.map((item) => ({
+        orderItemId: item.id,
+        orderQuantity: item.quantity,
+        ingredients: ((item.ingredientsSnapshot || []) as unknown as SnapshotIngredientLine[]).map(
+          (ingredient) => ({
+            ingredientId: ingredient.ingredientId,
+            name: ingredient.nameEn,
+            perItemQuantity: ingredient.quantity,
+          })
+        ),
+      }));
+
+      await deductOrderStockTransactional(tx, orderId, stockInputs);
+    }
+
+    return await tx.order.findUnique({ where: { id: orderId } });
+  });
 }
