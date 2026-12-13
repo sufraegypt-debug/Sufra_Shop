@@ -153,16 +153,40 @@ export async function GET(req: NextRequest) {
               >
                 {title}
               </div>
-              <div
-                style={{
-                  fontSize: "24px",
-                  color: "#4B5563",
-                  lineHeight: 1.45,
-                  maxWidth: "920px",
-                }}
-              >
-                {subtitle}
-              </div>
+              {isAr ? (
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "row-reverse",
+                    flexWrap: "wrap",
+                    justifyContent: "flex-start",
+                    fontSize: "24px",
+                    color: "#4B5563",
+                    lineHeight: 1.45,
+                    maxWidth: "920px",
+                    columnGap: "7px",
+                    rowGap: "4px",
+                  }}
+                >
+                  {subtitle
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .map((word, idx) => (
+                      <span key={idx}>{word}</span>
+                    ))}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    fontSize: "24px",
+                    color: "#4B5563",
+                    lineHeight: 1.45,
+                    maxWidth: "920px",
+                  }}
+                >
+                  {subtitle}
+                </div>
+              )}
             </div>
 
             {/* Footer bar */}

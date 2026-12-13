@@ -67,8 +67,7 @@ export function getOrganizationSchema() {
 
 /**
  * 2. LocalBusiness / FoodEstablishment Schema (Alexandria operating area)
- * Honest fields only — no fabricated street address or unconfirmed opening hours.
- * TODO: Add verified Alexandria kitchen/dispatch streetAddress, postalCode, telephone, and openingHoursSpecification when available.
+ * TODO: Add verified openingHoursSpecification when confirmed.
  */
 export function getLocalBusinessSchema(locale: Locale = "en") {
   return {
@@ -79,6 +78,14 @@ export function getLocalBusinessSchema(locale: Locale = "en") {
     url: `${SITE_URL}/${locale}`,
     image: `${SITE_URL}/icon-512.png`,
     email: "support@sufra.site",
+    telephone: "+20 155 617 6733",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "17 Ibn Abi Sarha Street, El Qabbari, Mina El Basal",
+      addressLocality: "Alexandria",
+      addressRegion: "Alexandria Governorate",
+      addressCountry: "EG",
+    },
     servesCuisine: "Egyptian",
     priceRange: "EGP",
     areaServed: {
