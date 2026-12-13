@@ -32,7 +32,7 @@ export default function SufraWalletSection({ locale = "en", dict }: SufraWalletS
             {subtitle}
           </p>
           <Link
-            href={`${prefix}/plans`}
+            href={`${prefix}/wallet`}
             className="w-full bg-[#EC1C24] hover:bg-[#d0161d] text-white font-bold text-lg py-3.5 px-6 rounded-full transition-all duration-200 transform hover:scale-[1.01] active:scale-[0.98] text-center"
           >
             {cta}
