@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, usePathname } from "next/navigation";
@@ -13,6 +13,7 @@ interface UserProfile {
   fullName: string;
   email: string;
   role: string;
+  avatarUrl?: string | null;
 }
 
 interface NavbarProps {
@@ -26,17 +27,15 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
 
   const [user, setUser] = useState<UserProfile | null>(null);
   const [cartCount, setCartCount] = useState<number>(0);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // ─── Nav copy ─────────────────────────────────────────────────────────────
   const t = {
     viewMenu: isRtl ? "المنيو" : "View Menu",
     howItWorks: isRtl ? "إزاي بتشتغل" : "How it works",
     login: isRtl ? "تسجيل الدخول" : "Login",
-    logout: isRtl ? "تسجيل الخروج" : "Log out",
-    adminDashboard: isRtl ? "لوحة التحكم" : "Admin",
+    account: isRtl ? "حسابي" : "My account",
+    accountAria: isRtl ? "حسابي" : "My account",
     cart: isRtl ? "السلة" : "Cart",
     chooseMealKit: isRtl ? "اختار بوكسك" : "Choose meal kit",
     langLabel: isRtl ? "EN" : "AR",
@@ -44,15 +43,16 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
   };
 
   // ─── Language-aware hrefs ─────────────────────────────────────────────────
-  const menuHref  = isRtl ? "/ar/menu"         : "/en/menu";
-  const howHref   = isRtl ? "/ar/how-it-works" : "/en/how-it-works";
-  const cartHref  = isRtl ? "/ar/cart"          : "/en/cart";
-  const loginHref = isRtl ? "/ar/login"         : "/en/login";
+  const menuHref    = isRtl ? "/ar/menu"         : "/en/menu";
+  const howHref     = isRtl ? "/ar/how-it-works" : "/en/how-it-works";
+  const cartHref    = isRtl ? "/ar/cart"          : "/en/cart";
+  const loginHref   = isRtl ? "/ar/login"         : "/en/login";
+  const accountHref = isRtl ? "/ar/account"       : "/en/account";
 
   // ─── Auth & cart ─────────────────────────────────────────────────────────
   const checkAuth = useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/auth/me");
+      const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setUser(json.success && json.data ? json.data : null);
@@ -107,32 +107,6 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
       window.removeEventListener("sufra_cart_change", handleCartChange);
     };
   }, [checkAuth, fetchCartCount]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleLogout = async () => {
-    try {
-      await fetch("/api/v1/auth/logout", { method: "POST" });
-    } catch (e) {
-      console.error("Logout failed", e);
-    }
-    setUser(null);
-    setCartCount(0);
-    setDropdownOpen(false);
-    window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: null }));
-    window.dispatchEvent(new CustomEvent("sufra_cart_change", { detail: { count: 0 } }));
-    router.push(isRtl ? "/ar" : "/en");
-    router.refresh();
-  };
 
   const getInitials = (name: string) => {
     if (!name) return "U";
@@ -256,48 +230,26 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
             )}
           </Link>
 
-          {/* User Avatar Dropdown / Login Link */}
+          {/* User Account Link / Login Link */}
           {user ? (
-            <div className="relative" ref={dropdownRef}>
-              <button
-                onClick={() => setDropdownOpen(!dropdownOpen)}
-                className="w-9 h-9 rounded-full bg-[#E52829] text-white font-bold text-sm flex items-center justify-center cursor-pointer shadow-xs hover:opacity-90 transition-all border-2 border-white focus:outline-none"
-                aria-label="User account menu"
-                title={user.fullName}
-              >
-                {getInitials(user.fullName)}
-              </button>
-
-              {dropdownOpen && (
-                <div
-                  className={`absolute mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-100 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150 ${isRtl ? "left-0" : "right-0"
-                    }`}
-                >
-                  <div className="px-4 py-2 border-b border-gray-100">
-                    <p className="text-sm font-bold text-gray-900 truncate">{user.fullName}</p>
-                    <p className="text-xs text-gray-500 truncate">{user.email}</p>
-                  </div>
-                  {user.role === "ADMIN" && (
-                    <Link
-                      href="/admin"
-                      onClick={() => setDropdownOpen(false)}
-                      className="w-full px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 hover:text-[#E52829] transition-colors flex items-center gap-2 text-start border-b border-gray-100"
-                    >
-                      <span>{t.adminDashboard}</span>
-                    </Link>
-                  )}
-                  <button
-                    onClick={handleLogout}
-                    className={`w-full px-4 py-2 text-sm font-medium text-[#E52829] hover:bg-red-50 transition-colors flex items-center gap-2 cursor-pointer text-start`}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1m0-10V5" />
-                    </svg>
-                    <span>{t.logout}</span>
-                  </button>
-                </div>
+            <Link
+              href={accountHref}
+              className="w-9 h-9 rounded-full bg-[#E52829] text-white font-bold text-sm flex items-center justify-center shadow-xs hover:opacity-90 transition-all border-2 border-white overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E52829]"
+              aria-label={t.accountAria}
+              title={user.fullName}
+            >
+              {user.avatarUrl ? (
+                <Image
+                  src={user.avatarUrl}
+                  alt={user.fullName}
+                  width={36}
+                  height={36}
+                  className="w-full h-full object-cover rounded-full"
+                />
+              ) : (
+                getInitials(user.fullName)
               )}
-            </div>
+            </Link>
           ) : (
             <Link href={loginHref} className="text-[#333333] hover:text-black text-[15px] font-medium transition-colors">
               {t.login}
@@ -360,6 +312,15 @@ export default function Navbar({ locale = "en" }: NavbarProps) {
               </span>
             )}
           </Link>
+          {user && (
+            <Link
+              href={accountHref}
+              onClick={() => setMobileMenuOpen(false)}
+              className="text-[#333333] hover:text-[#E52829] text-base font-semibold py-1 transition-colors"
+            >
+              {t.account}
+            </Link>
+          )}
           <div className="pt-2">
             <Link
               href={menuHref}

@@ -129,6 +129,8 @@ model User {
   fullName                 String
   email                    String       @unique
   phone                    String?
+  avatarUrl                String?
+  avatarPublicId           String?
   passwordHash             String?
   googleId                 String?      @unique
   authProvider             AuthProvider @default(LOCAL)
