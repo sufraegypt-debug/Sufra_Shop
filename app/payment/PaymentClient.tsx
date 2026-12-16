@@ -87,6 +87,10 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
 
   // UI state
   const [cart, setCart] = useState<CartData | null>(null);
+  const [walletEligible, setWalletEligible] = useState<{
+    active: boolean;
+    balance: number;
+  } | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   const [cartLoading, setCartLoading] = useState(true);
@@ -124,6 +128,22 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
           total: Number(cartJson.data.total),
           itemsCount: Number(cartJson.data.itemCount || items.length),
         });
+
+        // Fetch Wallet Eligibility
+        const walletRes = await fetch("/api/v1/wallet", { cache: "no-store" });
+        if (walletRes.ok) {
+          const walletJson = await walletRes.json().catch(() => null);
+          if (walletJson?.success && walletJson.data?.hasWallet && walletJson.data.wallet) {
+            setWalletEligible({
+              active: walletJson.data.wallet.status === "ACTIVE",
+              balance: Number(walletJson.data.wallet.balance),
+            });
+          } else {
+            setWalletEligible({ active: false, balance: 0 });
+          }
+        } else {
+          setWalletEligible({ active: false, balance: 0 });
+        }
 
         // Fetch User Addresses to prefill Location fields
         const addrRes = await fetch("/api/v1/addresses", { cache: "no-store" });
@@ -438,18 +458,20 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
                 <span className="text-xs">{t.card}</span>
               </button>
 
-              {/* Wallet */}
-              <button
-                type="button"
-                onClick={() => setSelectedMethod("WALLET")}
-                className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${selectedMethod === "WALLET"
-                    ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
-                    : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
-                  }`}
-              >
-                <Image src={walletIcon} alt={t.wallet} width={28} height={28} className="mb-2" />
-                <span className="text-xs">{t.wallet}</span>
-              </button>
+              {/* Wallet (only shown when customer has an ACTIVE wallet covering total) */}
+              {walletEligible?.active && walletEligible.balance >= cart.total && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedMethod("WALLET")}
+                  className={`p-4 rounded-2xl flex flex-col items-center justify-center text-center transition-all cursor-pointer min-h-[96px] ${selectedMethod === "WALLET"
+                      ? "bg-[#FFF5F5] border-2 border-[#ED1C24] text-[#ED1C24] font-bold shadow-2xs"
+                      : "bg-[#F9FAFB] border border-gray-200 text-gray-700 hover:border-gray-300 font-semibold"
+                    }`}
+                >
+                  <Image src={walletIcon} alt={t.wallet} width={28} height={28} className="mb-2" />
+                  <span className="text-xs">{t.wallet}</span>
+                </button>
+              )}
 
               {/* e wallets */}
               <button
@@ -643,10 +665,16 @@ export default function PaymentClient({ locale = "en", dict, comingSoonDict }: P
             </div>
           )}
 
-          {selectedMethod === "WALLET" && (
-            <div className="py-2 text-xs sm:text-sm text-gray-600 bg-gray-50 p-4 rounded-2xl border border-gray-100">
-              <p className="font-bold text-gray-800 mb-1">{t.walletNote}</p>
+          {selectedMethod === "WALLET" && walletEligible?.active && walletEligible.balance >= cart.total && (
+            <div className="py-2 text-xs sm:text-sm text-gray-600 bg-gray-50 p-4 rounded-2xl border border-gray-100 space-y-1">
+              <p className="font-bold text-gray-800">{t.walletNote}</p>
               <p>{t.walletDesc}</p>
+              <p className="text-xs font-semibold text-gray-800 pt-1">
+                {isRtl ? "الرصيد المتبقي بعد الطلب:" : "Balance after order:"}{" "}
+                <span dir="ltr" className="font-bold">
+                  {(walletEligible.balance - cart.total).toFixed(2)} {t.egp}
+                </span>
+              </p>
             </div>
           )}
 

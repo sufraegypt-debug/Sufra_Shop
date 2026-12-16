@@ -23,8 +23,19 @@ import {
   PLAN_PRICING_CONFIRMED,
   getPlanPricing,
 } from "@/lib/config/plans";
-import { WALLET_DEMO_DATA } from "@/lib/config/walletDemo";
 import type { Locale } from "@/lib/i18n.shared";
+
+interface AccountWalletState {
+  hasWallet: boolean;
+  wallet: {
+    status: "ACTIVE" | "SUSPENDED" | "CLOSED";
+    currency: string;
+    balance: number;
+  } | null;
+  application: {
+    status: "PENDING" | "APPROVED" | "REJECTED";
+  } | null;
+}
 
 interface AccountUser {
   id: string;
@@ -104,6 +115,8 @@ export default function AccountClient({ locale, dict }: AccountClientProps) {
 
   const [addressesLoading, setAddressesLoading] = useState(false);
   const [addressesError, setAddressesError] = useState(false);
+
+  const [walletState, setWalletState] = useState<AccountWalletState | null>(null);
   const [defaultAddress, setDefaultAddress] = useState<AccountAddress | null>(
     null
   );
@@ -161,8 +174,11 @@ export default function AccountClient({ locale, dict }: AccountClientProps) {
     statusCancelled: dict?.statusCancelled ?? "Cancelled",
     walletTitle: dict?.walletTitle ?? "Sufra Wallet",
     walletBalanceLabel: dict?.walletBalanceLabel ?? "Available balance",
-    walletNextDeduction: dict?.walletNextDeduction ?? "Deducted next week",
-    walletDemoTag: dict?.walletDemoTag ?? "Demo",
+    walletNotOpen: dict?.walletNotOpen ?? "Your wallet is not open yet",
+    walletPending: dict?.walletPending ?? "Your request is under review",
+    walletRejected: dict?.walletRejected ?? "We need to look at your request again",
+    walletStatusActive: dict?.walletStatusActive ?? "Active",
+    walletStatusSuspended: dict?.walletStatusSuspended ?? "Suspended",
     walletOpenCta: dict?.walletOpenCta ?? "Open wallet",
     detailsTitle: dict?.detailsTitle ?? "My details",
     detailsName: dict?.detailsName ?? "Full name",
@@ -254,6 +270,19 @@ export default function AccountClient({ locale, dict }: AccountClientProps) {
     }
   }, []);
 
+  const loadWallet = useCallback(async () => {
+    try {
+      const res = await fetch("/api/v1/wallet", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json?.success && json?.data) {
+        setWalletState(json.data as AccountWalletState);
+      }
+    } catch {
+      // Keep quiet strip fallback cleanly
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     async function checkAuth() {
@@ -269,6 +298,7 @@ export default function AccountClient({ locale, dict }: AccountClientProps) {
             setDraftPhone(u.phone || "");
             void loadOrders();
             void loadAddresses();
+            void loadWallet();
           } else {
             setUser(null);
           }
@@ -285,7 +315,7 @@ export default function AccountClient({ locale, dict }: AccountClientProps) {
     return () => {
       active = false;
     };
-  }, [loadAddresses, loadOrders]);
+  }, [loadAddresses, loadOrders, loadWallet]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -832,36 +862,37 @@ export default function AccountClient({ locale, dict }: AccountClientProps) {
                   >
                     {t.walletTitle}
                   </h2>
-                  <span
-                    style={{ backgroundColor: "var(--sufra-yellow)" }}
-                    className="inline-flex items-center px-3 py-0.5 rounded-full text-xs font-bold text-black"
-                  >
-                    {t.walletDemoTag}
-                  </span>
+                  {walletState?.hasWallet && walletState.wallet && (
+                    <span
+                      style={{
+                        backgroundColor: "var(--sufra-yellow)",
+                      }}
+                      className="inline-flex items-center px-3 py-0.5 rounded-full text-xs font-bold text-black"
+                    >
+                      {walletState.wallet.status === "ACTIVE"
+                        ? t.walletStatusActive
+                        : t.walletStatusSuspended}
+                    </span>
+                  )}
                 </div>
 
-                <p className="text-base font-bold text-black tabular-nums mt-2">
-                  <span className="font-medium text-neutral-600 me-2">
-                    {t.walletBalanceLabel}:
-                  </span>
-                  <span dir="ltr">
-                    {numFmt.format(WALLET_DEMO_DATA.balance)}
-                  </span>{" "}
-                  {t.currencyLabel}
-                </p>
-
-                {WALLET_DEMO_DATA.nextDeduction && (
-                  <p className="text-xs text-neutral-600 mt-2 tabular-nums">
-                    {t.walletNextDeduction}:{" "}
-                    <span dir="ltr" className="font-bold text-black">
-                      {numFmt.format(WALLET_DEMO_DATA.nextDeduction.amount)}
-                    </span>{" "}
-                    {t.currencyLabel} ·{" "}
-                    <span dir="ltr">
-                      {fullDateFmt.format(
-                        new Date(WALLET_DEMO_DATA.nextDeduction.date)
-                      )}
+                {walletState?.hasWallet && walletState.wallet ? (
+                  <p className="text-base font-bold text-black tabular-nums mt-2">
+                    <span className="font-medium text-neutral-600 me-2">
+                      {t.walletBalanceLabel}:
                     </span>
+                    <span dir="ltr">
+                      {numFmt.format(walletState.wallet.balance)}
+                    </span>{" "}
+                    {t.currencyLabel}
+                  </p>
+                ) : (
+                  <p className="text-sm font-medium text-neutral-600 mt-2">
+                    {walletState?.application?.status === "PENDING"
+                      ? t.walletPending
+                      : walletState?.application?.status === "REJECTED"
+                      ? t.walletRejected
+                      : t.walletNotOpen}
                   </p>
                 )}
               </div>

@@ -7,6 +7,7 @@ import {
   type OrderLineStockInput,
   type SnapshotIngredientLine,
 } from "@/lib/modules/orders/stockService";
+import { debitWalletTx } from "@/lib/modules/wallet/walletService";
 
 export const CreateOrderSchema = z.object({
   addressId: z.string().min(1, "Shipping address is required"),
@@ -141,8 +142,9 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
   const orderNumber = generateOrderNumber();
 
   const isCod = validated.paymentMethod === "COD";
-  const initialOrderStatus = isCod ? OrderStatus.CONFIRMED : OrderStatus.PENDING;
-  const initialPaymentStatus = PaymentStatus.PENDING;
+  const isWallet = validated.paymentMethod === "WALLET";
+  const initialOrderStatus = isCod || isWallet ? OrderStatus.CONFIRMED : OrderStatus.PENDING;
+  const initialPaymentStatus = isWallet ? PaymentStatus.PAID : PaymentStatus.PENDING;
 
   const shippingSnapshot = JSON.stringify({
     fullName: address.fullName,
@@ -200,6 +202,7 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
             currency: "EGP",
             method: validated.paymentMethod as PaymentMethod,
             status: initialPaymentStatus,
+            paidAt: isWallet ? new Date() : null,
           },
         },
       },
@@ -210,7 +213,17 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
       },
     });
 
-    if (isCod) {
+    if (isWallet) {
+      await debitWalletTx(tx, {
+        userId,
+        amount: total,
+        description: `Order #${orderNumber}`,
+        referenceId: newOrder.id,
+        idempotencyKey: `order:${orderNumber}`,
+      });
+    }
+
+    if (isCod || isWallet) {
       const stockInputs: OrderLineStockInput[] = newOrder.items.map((createdItem, idx) => ({
         orderItemId: createdItem.id,
         orderQuantity: createdItem.quantity,

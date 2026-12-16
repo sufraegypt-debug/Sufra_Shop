@@ -12,6 +12,7 @@ import {
   FolderTree,
   ShoppingCart,
   Wallet,
+  IdCard,
   Users,
   Mail,
   Bell,
@@ -128,6 +129,7 @@ function ShellFrame({
       items: [
         { label: t.nav.items.orders, href: "/admin/orders", icon: ShoppingCart },
         { label: t.nav.items.walletQueue, href: "/admin/payments", icon: Wallet },
+        { label: t.nav.items.walletRequests, href: "/admin/wallet", icon: IdCard },
       ],
     },
     {

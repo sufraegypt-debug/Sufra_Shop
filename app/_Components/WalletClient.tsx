@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   motion,
   animate,
@@ -11,30 +11,45 @@ import {
   useTransform,
 } from "framer-motion";
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
-import {
   Wallet,
   ArrowDownLeft,
   ArrowUpRight,
   RotateCcw,
   Sparkles,
-  CalendarClock,
+  Clock,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import ComingSoonModal, {
   type ComingSoonDictionary,
 } from "@/app/_Components/ComingSoonModal";
-import {
-  WALLET_DEMO_DATA,
-  type WalletTransactionItem,
-} from "@/lib/config/walletDemo";
 import type { Locale } from "@/lib/i18n.shared";
+
+interface WalletTransactionDto {
+  id: string;
+  type: "TOP_UP" | "ORDER_PAYMENT" | "REFUND" | "PROMO_CREDIT";
+  direction: "CREDIT" | "DEBIT";
+  amount: number;
+  description: string | null;
+  createdAt: string;
+}
+
+interface WalletStateDto {
+  hasWallet: boolean;
+  wallet: {
+    id: string;
+    status: "ACTIVE" | "SUSPENDED" | "CLOSED";
+    currency: string;
+    balance: number;
+    activatedAt: string | null;
+  } | null;
+  application: {
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    submittedAt: string;
+    rejectionReason: string | null;
+  } | null;
+  transactions: WalletTransactionDto[];
+}
 
 interface WalletClientProps {
   locale: Locale;
@@ -42,55 +57,15 @@ interface WalletClientProps {
   comingSoonDict?: ComingSoonDictionary;
 }
 
-/* ── Flat Red & Yellow Inline Illustrations (Section 4.3) ────────────────── */
+/* ── Flat Red & Yellow Inline Illustrations ────────────────── */
 
 function WithdrawIllustration() {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className="w-12 h-12 shrink-0"
-      fill="none"
-      aria-hidden="true"
-    >
-      {/* Banknote emerging upward */}
-      <rect
-        x="18"
-        y="8"
-        width="28"
-        height="20"
-        rx="4"
-        fill="var(--sufra-yellow)"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <path
-        d="M32 23V12M32 12L27 17M32 12L37 17"
-        stroke="#111111"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Wallet body */}
-      <rect
-        x="10"
-        y="24"
-        width="44"
-        height="30"
-        rx="7"
-        fill="var(--sufra-red)"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <rect
-        x="38"
-        y="34"
-        width="16"
-        height="10"
-        rx="5"
-        fill="#FFFFFF"
-        stroke="#111111"
-        strokeWidth="2"
-      />
+    <svg viewBox="0 0 64 64" className="w-12 h-12 shrink-0" fill="none" aria-hidden="true">
+      <rect x="18" y="8" width="28" height="20" rx="4" fill="var(--sufra-yellow)" stroke="#111111" strokeWidth="2.2" />
+      <path d="M32 23V12M32 12L27 17M32 12L37 17" stroke="#111111" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="10" y="24" width="44" height="30" rx="7" fill="var(--sufra-red)" stroke="#111111" strokeWidth="2.2" />
+      <rect x="38" y="34" width="16" height="10" rx="5" fill="#FFFFFF" stroke="#111111" strokeWidth="2" />
       <circle cx="44" cy="39" r="2.2" fill="#111111" />
     </svg>
   );
@@ -98,51 +73,11 @@ function WithdrawIllustration() {
 
 function TopUpIllustration() {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className="w-12 h-12 shrink-0"
-      fill="none"
-      aria-hidden="true"
-    >
-      {/* Banknote sliding into wallet */}
-      <rect
-        x="18"
-        y="7"
-        width="28"
-        height="20"
-        rx="4"
-        fill="var(--sufra-yellow)"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <path
-        d="M32 11V22M32 22L27 17M32 22L37 17"
-        stroke="#111111"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Wallet body */}
-      <rect
-        x="10"
-        y="24"
-        width="44"
-        height="30"
-        rx="7"
-        fill="var(--sufra-red)"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <rect
-        x="38"
-        y="34"
-        width="16"
-        height="10"
-        rx="5"
-        fill="#FFFFFF"
-        stroke="#111111"
-        strokeWidth="2"
-      />
+    <svg viewBox="0 0 64 64" className="w-12 h-12 shrink-0" fill="none" aria-hidden="true">
+      <rect x="18" y="7" width="28" height="20" rx="4" fill="var(--sufra-yellow)" stroke="#111111" strokeWidth="2.2" />
+      <path d="M32 11V22M32 22L27 17M32 22L37 17" stroke="#111111" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="10" y="24" width="44" height="30" rx="7" fill="var(--sufra-red)" stroke="#111111" strokeWidth="2.2" />
+      <rect x="38" y="34" width="16" height="10" rx="5" fill="#FFFFFF" stroke="#111111" strokeWidth="2" />
       <circle cx="44" cy="39" r="2.2" fill="#111111" />
     </svg>
   );
@@ -150,60 +85,15 @@ function TopUpIllustration() {
 
 function PayInstallmentIllustration() {
   return (
-    <svg
-      viewBox="0 0 64 64"
-      className="w-12 h-12 shrink-0"
-      fill="none"
-      aria-hidden="true"
-    >
-      {/* Schedule receipt card */}
-      <rect
-        x="10"
-        y="12"
-        width="34"
-        height="40"
-        rx="6"
-        fill="#FFFFFF"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <rect
-        x="10"
-        y="12"
-        width="34"
-        height="11"
-        rx="4"
-        fill="var(--sufra-red)"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <path
-        d="M17 31H34M17 39H28"
-        stroke="#111111"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      {/* Installment coin badge */}
-      <circle
-        cx="45"
-        cy="42"
-        r="12"
-        fill="var(--sufra-yellow)"
-        stroke="#111111"
-        strokeWidth="2.2"
-      />
-      <path
-        d="M40.5 42L43.5 45L49.5 39"
-        stroke="#111111"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg viewBox="0 0 64 64" className="w-12 h-12 shrink-0" fill="none" aria-hidden="true">
+      <rect x="10" y="12" width="34" height="40" rx="6" fill="#FFFFFF" stroke="#111111" strokeWidth="2.2" />
+      <rect x="10" y="12" width="34" height="11" rx="4" fill="var(--sufra-red)" stroke="#111111" strokeWidth="2.2" />
+      <path d="M17 31H34M17 39H28" stroke="#111111" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="45" cy="42" r="12" fill="var(--sufra-yellow)" stroke="#111111" strokeWidth="2.2" />
+      <path d="M40.5 42L43.5 45L49.5 39" stroke="#111111" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
-
-/* ── Main Client Component ───────────────────────────────────────────────── */
 
 export default function WalletClient({
   locale,
@@ -211,18 +101,15 @@ export default function WalletClient({
   comingSoonDict,
 }: WalletClientProps) {
   const isRtl = locale === "ar";
+  const prefix = isRtl ? "/ar" : "/en";
   const shouldReduceMotion = useReducedMotion();
 
-  // Read-only auth check for signed-in customer name (never touches wallet APIs)
   const [customerName, setCustomerName] = useState<string | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
+  const [walletState, setWalletState] = useState<WalletStateDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [comingSoonOpen, setComingSoonOpen] = useState(false);
-
-  // Animated balance count-up state
-  const [displayBalance, setDisplayBalance] = useState<number>(
-    shouldReduceMotion ? WALLET_DEMO_DATA.balance : 0
-  );
+  const [animatedBalance, setAnimatedBalance] = useState<number>(0);
 
   // Card pointer tilt & sheen state (desktop only)
   const cardRef = useRef<HTMLDivElement>(null);
@@ -246,95 +133,126 @@ export default function WalletClient({
       )}%, color-mix(in srgb, var(--sufra-yellow) 24%, transparent), transparent 72%)`
   );
 
-  useEffect(() => {
-    setMounted(true);
+  const loadWalletData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      const [authRes, walletRes] = await Promise.all([
+        fetch("/api/v1/auth/me", { cache: "no-store" }),
+        fetch("/api/v1/wallet", { cache: "no-store" }),
+      ]);
+
+      if (authRes.ok) {
+        const authJson = await authRes.json().catch(() => null);
+        const fullName = authJson?.data?.fullName;
+        if (authJson?.success && typeof fullName === "string" && fullName.trim()) {
+          setCustomerName(fullName.trim());
+        } else {
+          setCustomerName(null);
+        }
+      } else {
+        setCustomerName(null);
+      }
+
+      if (walletRes.status === 401) {
+        // Signed-out visitor: State A cleanly without any invented values
+        setWalletState({
+          hasWallet: false,
+          wallet: null,
+          application: null,
+          transactions: [],
+        });
+        return;
+      }
+
+      if (!walletRes.ok) {
+        throw new Error("WALLET_FETCH_FAILED");
+      }
+
+      const walletJson = await walletRes.json();
+      if (!walletJson?.success || !walletJson?.data) {
+        throw new Error("WALLET_INVALID_RESPONSE");
+      }
+
+      setWalletState(walletJson.data as WalletStateDto);
+    } catch {
+      setLoadError(true);
+      setWalletState(null);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    async function loadUser() {
-      try {
-        const res = await fetch("/api/v1/auth/me", { cache: "no-store" });
-        if (!active) return;
-        if (res.ok) {
-          const json = await res.json();
-          const fullName = json?.data?.fullName;
-          if (json?.success && typeof fullName === "string" && fullName.trim()) {
-            setCustomerName(fullName.trim());
-          }
-        }
-      } catch {
-        // Fallback smoothly to demo customer name
-      } finally {
-        if (active) setAuthLoading(false);
-      }
-    }
-    loadUser();
+    queueMicrotask(() => {
+      if (active) void loadWalletData();
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadWalletData]);
+
+  const realBalance =
+    walletState?.hasWallet && walletState.wallet ? walletState.wallet.balance : null;
 
   useEffect(() => {
-    if (shouldReduceMotion) {
-      setDisplayBalance(WALLET_DEMO_DATA.balance);
+    if (realBalance === null || shouldReduceMotion || realBalance === 0) {
       return;
     }
-    const controls = animate(0, WALLET_DEMO_DATA.balance, {
+    const controls = animate(0, realBalance, {
       duration: 1.0,
       ease: [0.22, 1, 0.36, 1],
-      onUpdate: (latest) => setDisplayBalance(Math.round(latest)),
+      onUpdate: (latest) => setAnimatedBalance(Math.round(latest)),
     });
     return () => controls.stop();
-  }, [shouldReduceMotion]);
+  }, [realBalance, shouldReduceMotion]);
+
+  const displayBalance =
+    realBalance === null
+      ? 0
+      : shouldReduceMotion || realBalance === 0
+      ? realBalance
+      : animatedBalance;
 
   const t = {
     pageTitle: dict?.pageTitle ?? "Sufra Wallet",
     accountHolder: dict?.accountHolder ?? "Account holder",
-    demoCustomerName: dict?.demoCustomerName ?? WALLET_DEMO_DATA.customerName,
     balanceLabel: dict?.balanceLabel ?? "Available balance",
-    deductedNextWeek: dict?.deductedNextWeek ?? "Deducted next week",
-    nextDeductionDate: dict?.nextDeductionDate ?? "Next deduction",
-    demoTag: dict?.demoTag ?? "Demo",
+    walletNotOpen: dict?.walletNotOpen ?? "Your wallet is not open yet",
     actionsAriaLabel: dict?.actionsAriaLabel ?? "Wallet quick actions",
     actionWithdraw: dict?.actionWithdraw ?? "Withdraw",
     actionTopUp: dict?.actionTopUp ?? "Top up",
     actionPayInstallment: dict?.actionPayInstallment ?? "Pay installment",
-    growthTitle: dict?.growthTitle ?? "Balance growth",
-    growthSubtitle: dict?.growthSubtitle ?? "Last 8 weeks",
-    installmentsTitle: dict?.installmentsTitle ?? "Installments",
-    installmentsTotal: dict?.installmentsTotal ?? "Total",
-    installmentsPaid: dict?.installmentsPaid ?? "Paid",
-    installmentsRemaining: dict?.installmentsRemaining ?? "Remaining",
-    installmentPaid: dict?.installmentPaid ?? "Paid",
-    installmentNext: dict?.installmentNext ?? "Next",
-    installmentUpcoming: dict?.installmentUpcoming ?? "Upcoming",
+    actionsNote:
+      dict?.actionsNote ?? "Withdrawals, top-ups and installments open when the wallet launches.",
+    openTitle: dict?.openTitle ?? "Sufra Wallet",
+    openBody: dict?.openBody ?? "",
+    openCta: dict?.openCta ?? "Open your Sufra wallet now",
+    statusActive: dict?.statusActive ?? "Active",
+    statusSuspended: dict?.statusSuspended ?? "Suspended",
+    suspendedNote:
+      dict?.suspendedNote ?? "This wallet is suspended. Contact the Sufra team to find out why.",
+    pendingTitle: dict?.pendingTitle ?? "Your request is under review",
+    pendingBody: dict?.pendingBody ?? "",
+    pendingSince: dict?.pendingSince ?? "Submitted on",
+    rejectedTitle: dict?.rejectedTitle ?? "We need to look at your request again",
+    rejectedBody: dict?.rejectedBody ?? "",
+    retryCta: dict?.retryCta ?? "Submit again",
+    activatedOn: dict?.activatedOn ?? "Wallet opened on",
     transactionsTitle: dict?.transactionsTitle ?? "Recent transactions",
     typeTopUp: dict?.typeTopUp ?? "Top up",
-    typeDeduction: dict?.typeDeduction ?? "Weekly deduction",
+    typeDeduction: dict?.typeDeduction ?? "Order payment",
     typeRefund: dict?.typeRefund ?? "Refund",
     typePromo: dict?.typePromo ?? "Promo credit",
-    topUpTitle: dict?.topUpTitle ?? "Top up Sufra Wallet",
-    topUpBody: dict?.topUpBody ?? "",
-    topUpCta: dict?.topUpCta ?? "Top up Sufra Wallet",
-    comingSoonBadge: dict?.comingSoonBadge ?? "Coming soon",
-    paymentMethodsNote: dict?.paymentMethodsNote ?? "Payment methods open at launch",
     currencyLabel: dict?.currencyLabel ?? "EGP",
+    errorLoad: dict?.errorLoad ?? "We cannot load your wallet right now.",
+    retryLoad: dict?.retryLoad ?? "Try again",
   };
 
-  const resolvedCustomerName = customerName || t.demoCustomerName;
-
   const numFmt = useMemo(
-    () => new Intl.NumberFormat("en-EG", { maximumFractionDigits: 0 }),
+    () => new Intl.NumberFormat("en-EG", { maximumFractionDigits: 2 }),
     []
-  );
-  const shortDateFmt = useMemo(
-    () =>
-      new Intl.DateTimeFormat(isRtl ? "ar-EG-u-nu-latn" : "en-EG", {
-        day: "numeric",
-        month: "short",
-      }),
-    [isRtl]
   );
   const fullDateFmt = useMemo(
     () =>
@@ -345,29 +263,6 @@ export default function WalletClient({
       }),
     [isRtl]
   );
-
-  const chartData = useMemo(
-    () =>
-      WALLET_DEMO_DATA.balanceHistory.map((pt) => ({
-        ...pt,
-        label: shortDateFmt.format(new Date(pt.date)),
-        fullDate: fullDateFmt.format(new Date(pt.date)),
-      })),
-    [fullDateFmt, shortDateFmt]
-  );
-
-  const remainingPlan = Math.max(
-    0,
-    WALLET_DEMO_DATA.totalInstallmentPlan - WALLET_DEMO_DATA.paidInstallments
-  );
-  const paidPercent =
-    WALLET_DEMO_DATA.totalInstallmentPlan > 0
-      ? Math.round(
-          (WALLET_DEMO_DATA.paidInstallments /
-            WALLET_DEMO_DATA.totalInstallmentPlan) *
-            100
-        )
-      : 0;
 
   const handleCardPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (shouldReduceMotion || e.pointerType !== "mouse" || !cardRef.current) return;
@@ -386,7 +281,7 @@ export default function WalletClient({
     sheenOpacity.set(0);
   };
 
-  const getTransactionTypeLabel = (type: WalletTransactionItem["type"]) => {
+  const getTransactionTypeLabel = (type: WalletTransactionDto["type"]) => {
     switch (type) {
       case "TOP_UP":
         return t.typeTopUp;
@@ -399,19 +294,51 @@ export default function WalletClient({
     }
   };
 
-  const renderTransactionIcon = (tx: WalletTransactionItem) => {
+  const renderTransactionIcon = (tx: WalletTransactionDto) => {
     if (tx.type === "REFUND") return <RotateCcw className="w-4 h-4" />;
     if (tx.type === "PROMO_CREDIT") return <Sparkles className="w-4 h-4" />;
     if (tx.direction === "DEBIT") return <ArrowUpRight className="w-4 h-4" />;
     return <ArrowDownLeft className="w-4 h-4" />;
   };
 
+  const isRealWallet = Boolean(walletState?.hasWallet && walletState.wallet);
+  const isPending = Boolean(!isRealWallet && walletState?.application?.status === "PENDING");
+  const isRejected = Boolean(!isRealWallet && walletState?.application?.status === "REJECTED");
+  const isSuspended = Boolean(
+    isRealWallet && walletState?.wallet && walletState.wallet.status !== "ACTIVE"
+  );
+
+  if (loadError) {
+    return (
+      <main className="flex-1 w-full bg-neutral-50 pb-16 pt-6 sm:pt-10">
+        <div className="w-full max-w-3xl mx-auto px-4 sm:px-6">
+          <h1 className="sr-only">{t.pageTitle}</h1>
+          <div className="bg-white border border-neutral-200 rounded-2xl p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-red-50 text-[var(--sufra-red)] flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <p className="text-base font-bold text-black">{t.errorLoad}</p>
+            <button
+              type="button"
+              onClick={() => void loadWalletData()}
+              style={{ backgroundColor: "var(--sufra-red)" }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold text-white cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" aria-hidden="true" />
+              <span>{t.retryLoad}</span>
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="flex-1 w-full bg-neutral-50 pb-16 pt-4 sm:pt-6">
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 space-y-6 sm:space-y-8">
         <h1 className="sr-only">{t.pageTitle}</h1>
 
-        {/* 1. BIG SUFRA WALLET CARD (First visual hero block under navbar) */}
+        {/* 1. BIG SUFRA WALLET CARD */}
         <section aria-label={t.pageTitle} style={{ perspective: 1200 }}>
           <motion.div
             ref={cardRef}
@@ -424,7 +351,6 @@ export default function WalletClient({
             }}
             className="relative w-full min-h-[210px] sm:min-h-[320px] lg:min-h-[360px] rounded-2xl sm:rounded-3xl p-6 sm:p-10 shadow-sm overflow-hidden flex flex-col justify-between text-white select-none"
           >
-            {/* Soft yellow sheen tracking pointer (desktop mouse + reduced-motion safe) */}
             {!shouldReduceMotion && (
               <motion.div
                 aria-hidden="true"
@@ -436,80 +362,98 @@ export default function WalletClient({
               />
             )}
 
-            {/* Top Customer Row (no corner logos, no decorative circle blobs) */}
+            {/* Top Row: Account Holder + Real Wallet Status Chip (when wallet exists) */}
             <div className="relative z-10 flex items-start justify-between gap-4">
               <div className="text-start">
                 <p className="text-xs sm:text-sm font-medium text-white/75">
                   {t.accountHolder}
                 </p>
-                {authLoading ? (
+                {loading ? (
                   <div
                     aria-hidden="true"
                     className="mt-1 h-6 w-40 rounded-md bg-white/25 animate-pulse"
                   />
                 ) : (
                   <p className="text-lg sm:text-2xl font-bold text-white tracking-tight mt-0.5">
-                    {resolvedCustomerName}
+                    {customerName || "—"}
                   </p>
                 )}
               </div>
+
+              {!loading && isRealWallet && walletState?.wallet && (
+                <span
+                  style={
+                    isSuspended
+                      ? { backgroundColor: "var(--sufra-yellow)", color: "#111111" }
+                      : undefined
+                  }
+                  className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold shrink-0 ${
+                    isSuspended
+                      ? ""
+                      : "bg-white/20 text-white border border-white/25"
+                  }`}
+                >
+                  {isSuspended ? t.statusSuspended : t.statusActive}
+                </span>
+              )}
             </div>
 
-            {/* Balance & Next Deduction Block */}
+            {/* Balance or Masked State */}
             <div className="relative z-10 flex flex-col items-start text-start my-6 sm:my-8">
               <div className="flex flex-wrap items-center gap-2.5 mb-2">
                 <span className="text-xs sm:text-sm font-semibold text-white/85">
                   {t.balanceLabel}
                 </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white border border-white/25">
-                  {t.demoTag}
-                </span>
               </div>
 
-              <div
-                className="flex items-baseline gap-2.5 sm:gap-3.5 tabular-nums"
-              >
-                <span
-                  dir="ltr"
-                  className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-none text-white"
-                >
-                  {numFmt.format(displayBalance)}
-                </span>
-                <span
-                  className="text-xl sm:text-2xl font-bold"
-                  style={{ color: "var(--sufra-yellow)" }}
-                >
-                  {t.currencyLabel}
-                </span>
-              </div>
-
-              {WALLET_DEMO_DATA.nextDeduction && (
-                <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm text-white/85">
-                  <CalendarClock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{t.deductedNextWeek}:</span>
-                  <span className="font-bold text-white tabular-nums">
-                    <span dir="ltr">
-                      {numFmt.format(WALLET_DEMO_DATA.nextDeduction.amount)}
-                    </span>{" "}
-                    {t.currencyLabel}
-                  </span>
-                  <span className="text-white/75">
-                    ({t.nextDeductionDate}:{" "}
-                    <span dir="ltr">
-                      {fullDateFmt.format(
-                        new Date(WALLET_DEMO_DATA.nextDeduction.date)
-                      )}
+              {loading ? (
+                <div
+                  aria-hidden="true"
+                  className="h-14 sm:h-16 w-48 rounded-xl bg-white/25 animate-pulse"
+                />
+              ) : isRealWallet && walletState?.wallet ? (
+                <>
+                  <div className="flex items-baseline gap-2.5 sm:gap-3.5 tabular-nums">
+                    <span
+                      dir="ltr"
+                      className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight leading-none text-white"
+                    >
+                      {numFmt.format(displayBalance)}
                     </span>
-                    )
-                  </span>
-                </div>
+                    <span
+                      className="text-xl sm:text-2xl font-bold"
+                      style={{ color: "var(--sufra-yellow)" }}
+                    >
+                      {t.currencyLabel}
+                    </span>
+                  </div>
+                  {isSuspended && (
+                    <p className="mt-3 text-xs sm:text-sm font-medium text-white/90">
+                      {t.suspendedNote}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div
+                    aria-hidden="true"
+                    className="text-5xl sm:text-6xl lg:text-7xl font-extrabold tracking-widest leading-none text-white"
+                  >
+                    •••
+                  </div>
+                  <p className="mt-3 text-xs sm:text-sm font-semibold text-white/90">
+                    {isPending
+                      ? t.pendingTitle
+                      : isRejected
+                      ? t.rejectedTitle
+                      : t.walletNotOpen}
+                  </p>
+                </>
               )}
             </div>
 
-            {/* Spacer row so text stays well clear of bottom-left pepper */}
             <div className="h-6 sm:h-8" aria-hidden="true" />
 
-            {/* Sufra pepper icon anchored inside bottom-left card padding, lifted to crisp white (88% opacity) */}
             <svg width="0" height="0" aria-hidden="true" className="absolute">
               <defs>
                 <filter id="sufra-white-pepper">
@@ -537,437 +481,272 @@ export default function WalletClient({
           </motion.div>
         </section>
 
-        {/* 2. ACTIONS ROW (Withdraw, Top up, Pay installment — mobile scroll-snap slider without chrome, desktop 3-col grid) */}
-        <section aria-label={t.actionsAriaLabel}>
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-1 scrollbar-none carousel-scroll md:grid md:grid-cols-3 md:gap-5 md:overflow-visible">
-            {[
-              {
-                key: "withdraw",
-                label: t.actionWithdraw,
-                illustration: <WithdrawIllustration />,
-              },
-              {
-                key: "topup",
-                label: t.actionTopUp,
-                illustration: <TopUpIllustration />,
-              },
-              {
-                key: "installment",
-                label: t.actionPayInstallment,
-                illustration: <PayInstallmentIllustration />,
-              },
-            ].map((action) => (
-              <button
-                key={action.key}
-                type="button"
-                onClick={() => setComingSoonOpen(true)}
-                className="shrink-0 w-[68%] sm:w-[44%] md:w-auto snap-start min-h-[76px] bg-white border border-neutral-200 hover:border-neutral-400 rounded-2xl p-4 sm:p-5 flex items-center gap-4 text-start transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sufra-red)] focus-visible:ring-offset-2"
-              >
-                {action.illustration}
-                <div className="min-w-0 flex-1">
-                  <span className="block text-base sm:text-lg font-bold text-black truncate">
-                    {action.label}
-                  </span>
-                </div>
-              </button>
-            ))}
-          </div>
+        {/* 2. ACTIONS ROW (Coming-soon demonstration across all 4 states) */}
+        <section aria-label={t.actionsAriaLabel} className="space-y-3">
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  aria-hidden="true"
+                  className="h-[76px] rounded-2xl bg-neutral-200/70 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-1 scrollbar-none carousel-scroll md:grid md:grid-cols-3 md:gap-5 md:overflow-visible">
+                {[
+                  {
+                    key: "withdraw",
+                    label: t.actionWithdraw,
+                    illustration: <WithdrawIllustration />,
+                  },
+                  {
+                    key: "topup",
+                    label: t.actionTopUp,
+                    illustration: <TopUpIllustration />,
+                  },
+                  {
+                    key: "installment",
+                    label: t.actionPayInstallment,
+                    illustration: <PayInstallmentIllustration />,
+                  },
+                ].map((action) => (
+                  <button
+                    key={action.key}
+                    type="button"
+                    onClick={() => setComingSoonOpen(true)}
+                    className="shrink-0 w-[68%] sm:w-[44%] md:w-auto snap-start min-h-[76px] bg-white border border-neutral-200 hover:border-neutral-400 rounded-2xl p-4 sm:p-5 flex items-center gap-4 text-start transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sufra-red)] focus-visible:ring-offset-2"
+                  >
+                    {action.illustration}
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-base sm:text-lg font-bold text-black truncate">
+                        {action.label}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs sm:text-sm text-neutral-600 text-start">
+                {t.actionsNote}
+              </p>
+            </>
+          )}
         </section>
 
-        {/* 3. BALANCE GROWTH INDICATOR (8-week AreaChart) */}
-        <motion.section
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-          whileInView={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.35 }}
-          aria-labelledby="wallet-growth-heading"
-          className="bg-white border border-neutral-200 rounded-2xl p-5 sm:p-6"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-            <div className="text-start">
-              <h2
-                id="wallet-growth-heading"
-                className="text-lg sm:text-xl font-extrabold text-black tracking-tight"
-              >
-                {t.growthTitle}
-              </h2>
-              <p className="text-xs sm:text-sm text-neutral-600 mt-0.5">
-                {t.growthSubtitle}
-              </p>
-            </div>
-            <div
-              className="text-sm sm:text-base font-extrabold text-black tabular-nums bg-neutral-100 px-3 py-1 rounded-full"
-            >
-              <span dir="ltr">{numFmt.format(WALLET_DEMO_DATA.balance)}</span>{" "}
-              {t.currencyLabel}
-            </div>
-          </div>
-
-          <div className="w-full h-[140px] sm:h-[200px] overflow-hidden">
-            {mounted ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={chartData}
-                  margin={{ top: 8, right: 12, left: 4, bottom: 0 }}
-                >
-                  <CartesianGrid
-                    stroke="#E5E5E5"
-                    strokeDasharray="3 3"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="label"
-                    reversed={isRtl}
-                    tick={{ fontSize: 11, fill: "#525252" }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval="preserveStartEnd"
-                  />
-                  <YAxis
-                    orientation={isRtl ? "right" : "left"}
-                    tick={{ fontSize: 11, fill: "#525252" }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={46}
-                    tickFormatter={(v) => numFmt.format(Number(v))}
-                  />
-                  <Tooltip
-                    formatter={(value) => [
-                      `${numFmt.format(Number(value ?? 0))} ${t.currencyLabel}`,
-                      t.balanceLabel,
-                    ]}
-                    labelFormatter={(_, payload) =>
-                      payload?.[0]?.payload?.fullDate ?? ""
-                    }
-                    contentStyle={{
-                      backgroundColor: "#FFFFFF",
-                      borderColor: "#E5E5E5",
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                      color: "#111111",
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="balance"
-                    stroke="var(--sufra-red)"
-                    strokeWidth={3}
-                    fill="var(--sufra-yellow)"
-                    fillOpacity={0.28}
-                    dot={{ r: 3, fill: "var(--sufra-red)", strokeWidth: 0 }}
-                    activeDot={{
-                      r: 5,
-                      fill: "var(--sufra-red)",
-                      stroke: "#FFFFFF",
-                      strokeWidth: 2,
-                    }}
-                    isAnimationActive={!shouldReduceMotion}
-                    animationDuration={900}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <div
-                aria-hidden="true"
-                className="w-full h-full rounded-xl bg-neutral-100 animate-pulse"
-              />
-            )}
-          </div>
-        </motion.section>
-
-        {/* 4. INSTALLMENTS */}
-        <section
-          aria-labelledby="wallet-installments-heading"
-          className="bg-white border border-neutral-200 rounded-2xl p-5 sm:p-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+        {/* 3. REAL TRANSACTIONS (Only when wallet exists AND has at least one transaction) */}
+        {!loading && isRealWallet && walletState && walletState.transactions.length > 0 && (
+          <section
+            aria-labelledby="wallet-transactions-heading"
+            className="bg-white border border-neutral-200 rounded-2xl p-5 sm:p-6"
+          >
             <h2
-              id="wallet-installments-heading"
-              className="text-lg sm:text-xl font-extrabold text-black tracking-tight"
+              id="wallet-transactions-heading"
+              className="text-lg sm:text-xl font-extrabold text-black tracking-tight mb-4"
             >
-              {t.installmentsTitle}
+              {t.transactionsTitle}
             </h2>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
-              <div>
-                <span className="text-neutral-500 me-1.5">
-                  {t.installmentsTotal}:
-                </span>
-                <span className="font-bold text-black tabular-nums">
-                  <span dir="ltr">
-                    {numFmt.format(WALLET_DEMO_DATA.totalInstallmentPlan)}
-                  </span>{" "}
-                  {t.currencyLabel}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-500 me-1.5">
-                  {t.installmentsPaid}:
-                </span>
-                <span className="font-bold text-black tabular-nums">
-                  <span dir="ltr">
-                    {numFmt.format(WALLET_DEMO_DATA.paidInstallments)}
-                  </span>{" "}
-                  {t.currencyLabel}
-                </span>
-              </div>
-              <div>
-                <span className="text-neutral-500 me-1.5">
-                  {t.installmentsRemaining}:
-                </span>
-                <span className="font-bold text-black tabular-nums">
-                  <span dir="ltr">{numFmt.format(remainingPlan)}</span>{" "}
-                  {t.currencyLabel}
-                </span>
-              </div>
-            </div>
-          </div>
+            <ul className="divide-y divide-neutral-100">
+              {walletState.transactions.map((tx, idx) => {
+                const isDebit = tx.direction === "DEBIT";
+                const typeLabel = getTransactionTypeLabel(tx.type);
 
-          {/* Simple Progress Bar */}
-          <div
-            role="progressbar"
-            aria-valuenow={paidPercent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="w-full h-2.5 bg-neutral-200 rounded-full overflow-hidden mb-5"
-          >
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${paidPercent}%`,
-                backgroundColor: "var(--sufra-red)",
-              }}
-            />
-          </div>
-
-          {/* Schedule Grid (Desktop 3-col, Mobile horizontal scroll-snap) */}
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-3 pb-1 scrollbar-none carousel-scroll md:grid md:grid-cols-3 md:gap-4 md:overflow-visible">
-            {WALLET_DEMO_DATA.installments.map((inst) => {
-              const isNext = inst.status === "next";
-              const isPaid = inst.status === "paid";
-              const statusLabel = isPaid
-                ? t.installmentPaid
-                : isNext
-                ? t.installmentNext
-                : t.installmentUpcoming;
-
-              return (
-                <div
-                  key={inst.id}
-                  style={
-                    isNext
-                      ? { borderColor: "var(--sufra-red)" }
-                      : undefined
-                  }
-                  className={`shrink-0 w-[72%] sm:w-[44%] md:w-auto snap-start rounded-xl border p-4 text-start bg-white ${
-                    isNext ? "border-2" : "border-neutral-200"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span dir="ltr" className="text-xs font-medium text-neutral-600">
-                      {fullDateFmt.format(new Date(inst.dueDate))}
-                    </span>
-
-                    <span
-                      style={
-                        isNext
-                          ? {
-                              color: "var(--sufra-red)",
-                              backgroundColor:
-                                "color-mix(in srgb, var(--sufra-red) 10%, white)",
-                            }
-                          : undefined
-                      }
-                      className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                        isNext
-                          ? ""
-                          : isPaid
-                          ? "bg-neutral-900 text-white"
-                          : "bg-neutral-100 text-neutral-700"
-                      }`}
-                    >
-                      {isNext && (
-                        <span
-                          aria-hidden="true"
-                          className="w-1.5 h-1.5 rounded-full"
-                          style={{ backgroundColor: "var(--sufra-red)" }}
-                        />
-                      )}
-                      {statusLabel}
-                    </span>
-                  </div>
-
-                  <div className="text-xl font-extrabold text-black tabular-nums">
-                    <span dir="ltr">{numFmt.format(inst.amount)}</span>{" "}
-                    {t.currencyLabel}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* 5. RECENT TRANSACTIONS */}
-        <section
-          aria-labelledby="wallet-transactions-heading"
-          className="bg-white border border-neutral-200 rounded-2xl p-5 sm:p-6"
-        >
-          <h2
-            id="wallet-transactions-heading"
-            className="text-lg sm:text-xl font-extrabold text-black tracking-tight mb-4"
-          >
-            {t.transactionsTitle}
-          </h2>
-
-          <ul className="divide-y divide-neutral-100">
-            {WALLET_DEMO_DATA.transactions.map((tx, idx) => {
-              const isDebit = tx.direction === "DEBIT";
-              const typeLabel = getTransactionTypeLabel(tx.type);
-              const localizedDesc =
-                dict?.[`txDesc_${tx.id}`] ?? tx.description;
-
-              return (
-                <motion.li
-                  key={tx.id}
-                  initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-                  whileInView={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.1 }}
-                  transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.28) }}
-                  className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div
-                      style={
-                        isDebit
-                          ? {
-                              color: "var(--sufra-red)",
-                              backgroundColor:
-                                "color-mix(in srgb, var(--sufra-red) 10%, white)",
-                            }
-                          : undefined
-                      }
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                        isDebit ? "" : "bg-neutral-100 text-neutral-900"
-                      }`}
-                    >
-                      {renderTransactionIcon(tx)}
-                    </div>
-
-                    <div className="min-w-0 text-start">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-800">
-                          {typeLabel}
-                        </span>
-                        <span dir="ltr" className="text-xs text-neutral-500">
-                          {fullDateFmt.format(new Date(tx.createdAt))}
-                        </span>
-                      </div>
-                      <p className="text-sm font-semibold text-neutral-900 mt-1 truncate">
-                        {localizedDesc}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div
-                    style={
-                      isDebit ? { color: "var(--sufra-red)" } : undefined
-                    }
-                    className={`text-sm sm:text-base font-extrabold tabular-nums shrink-0 ${
-                      isDebit ? "" : "text-neutral-900"
-                    }`}
+                return (
+                  <motion.li
+                    key={tx.id}
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+                    whileInView={shouldReduceMotion ? undefined : { opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.1 }}
+                    transition={{ duration: 0.25, delay: Math.min(idx * 0.04, 0.28) }}
+                    className="py-3.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
                   >
-                    <span dir="ltr">
-                      {isDebit ? "-" : "+"}
-                      {numFmt.format(tx.amount)}
-                    </span>{" "}
-                    {t.currencyLabel}
-                  </div>
-                </motion.li>
-              );
-            })}
-          </ul>
-        </section>
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        style={
+                          isDebit
+                            ? {
+                                color: "var(--sufra-red)",
+                                backgroundColor:
+                                  "color-mix(in srgb, var(--sufra-red) 10%, white)",
+                              }
+                            : undefined
+                        }
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                          isDebit ? "" : "bg-neutral-100 text-neutral-900"
+                        }`}
+                      >
+                        {renderTransactionIcon(tx)}
+                      </div>
 
-        {/* 6. TOP-UP BLOCK (Last block — icon grouped with title, yellow button, payment logos) */}
-        <section
-          aria-labelledby="wallet-topup-heading"
-          className="bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8"
-        >
-          <div className="flex flex-col items-start text-start max-w-2xl">
-            {/* Grouped icon tile + title + description */}
-            <div className="flex items-start gap-4 mb-5">
+                      <div className="min-w-0 text-start">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-800">
+                            {typeLabel}
+                          </span>
+                          <span dir="ltr" className="text-xs text-neutral-500">
+                            {fullDateFmt.format(new Date(tx.createdAt))}
+                          </span>
+                        </div>
+                        {tx.description && (
+                          <p className="text-sm font-semibold text-neutral-900 mt-1 truncate">
+                            {tx.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      style={isDebit ? { color: "var(--sufra-red)" } : undefined}
+                      className={`text-sm sm:text-base font-extrabold tabular-nums shrink-0 ${
+                        isDebit ? "" : "text-neutral-900"
+                      }`}
+                    >
+                      <span dir="ltr">
+                        {isDebit ? "-" : "+"}
+                        {numFmt.format(tx.amount)}
+                      </span>{" "}
+                      {t.currencyLabel}
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {/* 4. CLOSING BLOCK (Varies cleanly across States A, B, C, D) */}
+        {loading ? (
+          <div
+            aria-hidden="true"
+            className="h-36 rounded-2xl bg-white border border-neutral-200 animate-pulse"
+          />
+        ) : isRealWallet && walletState?.wallet ? (
+          walletState.wallet.activatedAt ? (
+            <section className="bg-white border border-neutral-200 rounded-2xl px-6 py-4">
+              <p className="text-xs sm:text-sm text-neutral-600 text-start">
+                {t.activatedOn}{" "}
+                <span dir="ltr" className="font-semibold text-black">
+                  {fullDateFmt.format(new Date(walletState.wallet.activatedAt))}
+                </span>
+              </p>
+            </section>
+          ) : null
+        ) : isPending && walletState?.application ? (
+          <section
+            aria-labelledby="wallet-pending-heading"
+            className="bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8"
+          >
+            <div className="flex items-start gap-4 max-w-2xl text-start">
               <div
-                style={{ backgroundColor: "var(--sufra-red)" }}
-                className="w-12 h-12 rounded-xl flex items-center justify-center text-white shrink-0"
+                style={{ backgroundColor: "var(--sufra-yellow)" }}
+                className="w-12 h-12 rounded-xl flex items-center justify-center text-black shrink-0"
               >
-                <Wallet className="w-6 h-6" aria-hidden="true" />
+                <Clock className="w-6 h-6" aria-hidden="true" />
               </div>
-
-              <div className="text-start">
+              <div>
                 <h2
-                  id="wallet-topup-heading"
+                  id="wallet-pending-heading"
                   className="text-lg sm:text-xl font-extrabold text-black tracking-tight"
                 >
-                  {t.topUpTitle}
+                  {t.pendingTitle}
                 </h2>
                 <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
-                  {t.topUpBody}
+                  {t.pendingBody}
+                </p>
+                <p className="text-xs text-neutral-500 mt-3">
+                  {t.pendingSince}{" "}
+                  <span dir="ltr" className="font-semibold text-black">
+                    {fullDateFmt.format(new Date(walletState.application.submittedAt))}
+                  </span>
                 </p>
               </div>
             </div>
-
-            {/* Primary yellow CTA button in coming-soon aria-disabled state */}
-            <button
-              type="button"
-              aria-disabled="true"
-              onClick={() => setComingSoonOpen(true)}
-              style={{ backgroundColor: "var(--sufra-yellow)" }}
-              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2.5 text-black font-bold text-sm sm:text-base px-6 py-3 rounded-full cursor-pointer transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
-            >
-              <span>{t.topUpCta}</span>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-black text-white">
-                {t.comingSoonBadge}
-              </span>
-            </button>
-
-            {/* Payment method logos + launch note */}
-            <div className="mt-6 pt-5 border-t border-neutral-100 w-full flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-3 grayscale opacity-75">
-                <Image
-                  src="/Visa.svg"
-                  alt="Visa"
-                  width={42}
-                  height={26}
-                  className="h-5 w-auto object-contain"
-                />
-                <Image
-                  src="/Master.svg"
-                  alt="MasterCard"
-                  width={42}
-                  height={26}
-                  className="h-5 w-auto object-contain"
-                />
-                <Image
-                  src="/Instapay.svg"
-                  alt="InstaPay"
-                  width={54}
-                  height={26}
-                  className="h-5 w-auto object-contain"
-                />
-                <Image
-                  src="/pay/boxicons_wallet-note.svg"
-                  alt="Sufra Wallet"
-                  width={24}
-                  height={24}
-                  className="h-5 w-5 object-contain"
-                />
+          </section>
+        ) : isRejected && walletState?.application ? (
+          <section
+            aria-labelledby="wallet-rejected-heading"
+            className="bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8"
+          >
+            <div className="flex flex-col items-start text-start max-w-2xl">
+              <div className="flex items-start gap-4 mb-5">
+                <div
+                  style={{ backgroundColor: "var(--sufra-red)" }}
+                  className="w-12 h-12 rounded-xl flex items-center justify-center text-white shrink-0"
+                >
+                  <AlertCircle className="w-6 h-6" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2
+                    id="wallet-rejected-heading"
+                    className="text-lg sm:text-xl font-extrabold text-black tracking-tight"
+                  >
+                    {t.rejectedTitle}
+                  </h2>
+                  <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
+                    {t.rejectedBody}
+                  </p>
+                  {walletState.application.rejectionReason && (
+                    <p
+                      style={{
+                        backgroundColor: "color-mix(in srgb, var(--sufra-red) 8%, white)",
+                        color: "var(--sufra-red)",
+                      }}
+                      className="mt-3 rounded-xl px-4 py-2.5 text-sm font-semibold"
+                    >
+                      {walletState.application.rejectionReason}
+                    </p>
+                  )}
+                </div>
               </div>
-              <p className="text-xs font-medium text-neutral-500">
-                {t.paymentMethodsNote}
-              </p>
+
+              <Link
+                href={`${prefix}/wallet/open`}
+                style={{ backgroundColor: "var(--sufra-yellow)" }}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center text-black font-bold text-sm sm:text-base px-6 py-3 rounded-full transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
+              >
+                {t.retryCta}
+              </Link>
             </div>
-          </div>
-        </section>
+          </section>
+        ) : (
+          <section
+            aria-labelledby="wallet-open-heading"
+            className="bg-white border border-neutral-200 rounded-2xl p-6 sm:p-8"
+          >
+            <div className="flex flex-col items-start text-start max-w-2xl">
+              <div className="flex items-start gap-4 mb-5">
+                <div
+                  style={{ backgroundColor: "var(--sufra-red)" }}
+                  className="w-12 h-12 rounded-xl flex items-center justify-center text-white shrink-0"
+                >
+                  <Wallet className="w-6 h-6" aria-hidden="true" />
+                </div>
+
+                <div>
+                  <h2
+                    id="wallet-open-heading"
+                    className="text-lg sm:text-xl font-extrabold text-black tracking-tight"
+                  >
+                    {t.openTitle}
+                  </h2>
+                  <p className="text-sm text-neutral-600 mt-1 leading-relaxed">
+                    {t.openBody}
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                href={`${prefix}/wallet/open`}
+                style={{ backgroundColor: "var(--sufra-yellow)" }}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center text-black font-bold text-sm sm:text-base px-6 py-3 rounded-full transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2"
+              >
+                {t.openCta}
+              </Link>
+            </div>
+          </section>
+        )}
       </div>
 
       <ComingSoonModal

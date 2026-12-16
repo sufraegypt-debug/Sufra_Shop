@@ -15,9 +15,10 @@ export async function GET(req: Request) {
       success: true,
       data: orders,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch orders.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to fetch orders." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }
@@ -35,7 +36,7 @@ export async function POST(req: Request) {
       success: true,
       data: order,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof ZodError) {
       return NextResponse.json(
         { success: false, error: "VALIDATION_ERROR", details: error.issues },
@@ -43,22 +44,46 @@ export async function POST(req: Request) {
       );
     }
 
-    if (error.message === "ADDRESS_NOT_FOUND") {
+    const message = error instanceof Error ? error.message : "Failed to create order.";
+
+    if (message === "ADDRESS_NOT_FOUND") {
       return NextResponse.json(
         { success: false, error: "NOT_FOUND", message: "Shipping address not found." },
         { status: 404 }
       );
     }
 
-    if (error.message === "EMPTY_CART") {
+    if (message === "EMPTY_CART") {
       return NextResponse.json(
         { success: false, error: "EMPTY_CART", message: "Cannot place order with an empty cart." },
         { status: 400 }
       );
     }
 
-    if (error.message.startsWith("OUT_OF_STOCK:")) {
-      const ingredientName = error.message.split(":")[1];
+    if (message === "INSUFFICIENT_WALLET_BALANCE") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "INSUFFICIENT_WALLET_BALANCE",
+          message: "Your Sufra Wallet balance is insufficient for this order.",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (message === "WALLET_NOT_ACTIVE") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "WALLET_NOT_ACTIVE",
+          message: "Your Sufra Wallet is not active.",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (message.startsWith("OUT_OF_STOCK:")) {
+      const ingredientName = message.split(":")[1];
       return NextResponse.json(
         {
           success: false,
@@ -70,7 +95,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to create order." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

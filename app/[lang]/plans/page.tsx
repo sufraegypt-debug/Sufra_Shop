@@ -14,12 +14,12 @@ export async function generateMetadata({
   const dict = await getDictionary(isAr ? "ar" : "en");
 
   return constructMetadata({
-    title: dict.plans?.metaTitle || (isAr ? "الخطط الأسبوعية | سفرة" : "Weekly Plans & Sufra Wallet | Sufra"),
+    title: dict.plans?.metaTitle || (isAr ? "الخطط الأسبوعية | سفرة" : "Weekly Plans | Sufra"),
     description:
       dict.plans?.metaDesc ||
       (isAr
-        ? "استكشف الخطط الأسبوعية ومحفظة سفرة."
-        : "Explore Sufra Weekly Plans and Sufra Wallet."),
+        ? "استكشف الخطط الأسبوعية في سفرة."
+        : "Explore Sufra Weekly Plans: choose your box size, meals per week, and delivery day."),
     slug: isAr ? "/ar/plans" : "/en/plans",
     locale: isAr ? "ar" : "en",
   });

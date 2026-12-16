@@ -142,6 +142,22 @@ REVERSED REVERSED
     
 
 
+        WalletStatus {
+            ACTIVE ACTIVE
+SUSPENDED SUSPENDED
+CLOSED CLOSED
+        }
+    
+
+
+        WalletApplicationStatus {
+            PENDING PENDING
+APPROVED APPROVED
+REJECTED REJECTED
+        }
+    
+
+
         VerificationPurpose {
             SIGNUP_VERIFICATION SIGNUP_VERIFICATION
 PASSWORD_RESET PASSWORD_RESET
@@ -169,6 +185,8 @@ FAILED FAILED
     String fullName 
     String email 
     String phone "❓"
+    String avatarUrl "❓"
+    String avatarPublicId "❓"
     String passwordHash "❓"
     String googleId "❓"
     AuthProvider authProvider 
@@ -193,7 +211,32 @@ FAILED FAILED
   "WalletAccount" {
     String id "🗝️"
     String currency 
+    WalletStatus status 
+    DateTime activatedAt "❓"
     DateTime createdAt 
+    DateTime updatedAt 
+    }
+  
+
+  "WalletApplication" {
+    String id "🗝️"
+    WalletApplicationStatus status 
+    String fullName 
+    String phone 
+    String nationalId 
+    DateTime dateOfBirth 
+    String governorate 
+    String area 
+    String street 
+    DateTime consentAt 
+    String frontImagePublicId 
+    String frontImageFormat "❓"
+    String backImagePublicId 
+    String backImageFormat "❓"
+    String reviewedById "❓"
+    DateTime reviewedAt "❓"
+    String rejectionReason "❓"
+    DateTime submittedAt 
     DateTime updatedAt 
     }
   
@@ -624,7 +667,11 @@ FAILED FAILED
   
     "User" |o--|| "AuthProvider" : "enum:authProvider"
     "User" |o--|| "Role" : "enum:role"
+    "WalletAccount" |o--|| "WalletStatus" : "enum:status"
     "WalletAccount" |o--|| "User" : "user"
+    "WalletAccount" |o--|o "WalletApplication" : "application"
+    "WalletApplication" |o--|| "WalletApplicationStatus" : "enum:status"
+    "WalletApplication" }o--|| "User" : "user"
     "WalletTransaction" |o--|| "WalletTransactionType" : "enum:type"
     "WalletTransaction" |o--|| "WalletTransactionDirection" : "enum:direction"
     "WalletTransaction" |o--|| "WalletTransactionStatus" : "enum:status"

@@ -16,12 +16,12 @@ export async function generateMetadata({
   return constructMetadata({
     title:
       dict.wallet?.metaTitle ||
-      (isAr ? "محفظة سفرة | ميزانية وجباتك والأقساط" : "Sufra Wallet | Your Meal Budget & Installments"),
+      (isAr ? "محفظة سفرة | سفرة" : "Sufra Wallet | Sufra"),
     description:
       dict.wallet?.metaDesc ||
       (isAr
-        ? "استعرض رصيد محفظة سفرة، الخصم الأسبوعي، وجدول الأقساط."
-        : "Preview your Sufra Wallet balance, weekly deductions, installment schedule, and recent transactions."),
+        ? "محفظة سفرة: افتح محفظتك، تابع رصيدك ومعاملاتك."
+        : "Sufra Wallet: open your wallet and follow your balance and transactions."),
     slug: isAr ? "/ar/wallet" : "/en/wallet",
     locale: isAr ? "ar" : "en",
   });

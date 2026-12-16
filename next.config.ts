@@ -53,7 +53,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=()",
+            value: "camera=(self), microphone=()",
           },
         ],
       },

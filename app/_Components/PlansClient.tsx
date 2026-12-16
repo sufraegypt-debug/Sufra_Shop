@@ -4,7 +4,6 @@ import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import walletIllustration from "@/public/SufraWallet.svg";
 import defaultMealImg from "@/public/Meal.svg";
 import FAQSection from "./FAQSection";
 import ComingSoonModal, { type ComingSoonDictionary } from "./ComingSoonModal";
@@ -305,10 +304,10 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
   if (activeStep === 0) {
     return (
       <main className="flex-1 w-full pb-14">
-        {/* 1. HERO: Sufra Wallet & Weekly Plans */}
+        {/* 1. HERO: Weekly Plans */}
         <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-8 md:py-10">
-          <div className="bg-[#EC1C24] text-white rounded-3xl px-6 sm:px-10 lg:px-12 py-8 sm:py-12 flex flex-col md:flex-row items-center justify-between gap-8 overflow-hidden shadow-sm">
-            <div className="w-full md:w-3/5 flex flex-col items-start text-start space-y-5 z-10">
+          <div className="bg-[#EC1C24] text-white rounded-3xl px-6 sm:px-10 lg:px-12 py-8 sm:py-12 flex flex-col items-start justify-between gap-6 overflow-hidden shadow-sm">
+            <div className="w-full max-w-2xl flex flex-col items-start text-start space-y-5 z-10">
               <span className="inline-block bg-[#FFEB3B] text-black text-xs font-extrabold px-3.5 py-1 rounded-full">
                 {dict.heroBadge}
               </span>
@@ -326,25 +325,6 @@ function PlansClientInner({ locale, dict, comingSoonDict }: PlansClientProps) {
                 >
                   {dict.choosePlanCta}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setComingSoonOpen(true)}
-                  className="bg-white/15 hover:bg-white/25 border border-white/40 text-white font-bold text-sm sm:text-base py-3.5 px-6 rounded-full transition-all cursor-pointer text-center"
-                >
-                  {dict.topUpCta}
-                </button>
-              </div>
-            </div>
-
-            <div className="w-full md:w-2/5 flex justify-center relative">
-              <div className="relative w-64 sm:w-80 h-56 sm:h-72">
-                <Image
-                  src={walletIllustration}
-                  alt={dict.heroTitle}
-                  fill
-                  priority
-                  className="object-contain drop-shadow-xl"
-                />
               </div>
             </div>
           </div>
