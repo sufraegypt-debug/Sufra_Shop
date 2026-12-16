@@ -24,6 +24,7 @@ export async function POST(req: Request) {
       success: true,
       data: result.user,
       token: result.token,
+      verificationEmailSent: result.verificationEmailSent,
     });
 
     response.cookies.set("sufra_token", result.token, {

@@ -8,6 +8,7 @@ export const RegisterSchema = z.object({
   email: z.string().email("Invalid email address"),
   phone: z.string().optional(),
   password: z.string().min(6, "Password must be at least 6 characters"),
+  locale: z.enum(["ar", "en"]).optional(),
 });
 
 export const LoginSchema = z.object({
@@ -45,6 +46,7 @@ export async function registerUser(input: z.infer<typeof RegisterSchema>) {
       phone: validated.phone || null,
       passwordHash,
       role: "CUSTOMER",
+      locale: validated.locale || "ar",
       isSubscribedToNewsletter,
     },
     select: {
@@ -60,8 +62,10 @@ export async function registerUser(input: z.infer<typeof RegisterSchema>) {
   });
 
   // Automatically dispatch signup verification email code
+  let verificationEmailSent = false;
   try {
-    await sendVerificationCode(user.id, "SIGNUP_VERIFICATION");
+    await sendVerificationCode(user.id, "SIGNUP_VERIFICATION", validated.locale);
+    verificationEmailSent = true;
   } catch (err) {
     console.error("[Register] Failed to send verification email on signup:", err);
   }
@@ -74,7 +78,7 @@ export async function registerUser(input: z.infer<typeof RegisterSchema>) {
 
   const token = signJwtToken(payload);
 
-  return { user, token };
+  return { user, token, verificationEmailSent };
 }
 
 export async function loginUser(input: z.infer<typeof LoginSchema>) {

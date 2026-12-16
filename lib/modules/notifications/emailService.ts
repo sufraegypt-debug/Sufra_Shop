@@ -6,8 +6,13 @@ import {
   extractPlaceholderTokens,
 } from "./emailRenderer";
 
-const resendApiKey = process.env.RESEND_API_KEY || "re_ALiWak75_eCEGHdEqyGfRD1brWfPGxyRE";
-export const resend = new Resend(resendApiKey);
+export function getResendClient(): Resend {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("RESEND_API_KEY is not configured.");
+  }
+  return new Resend(apiKey);
+}
 
 export function renderTemplate(htmlBody: string, variables: Record<string, string>): string {
   let rendered = htmlBody;
@@ -259,7 +264,8 @@ export async function sendEmail({
   });
 
   const attemptSend = async () => {
-    const resendResult = await resend.emails.send({
+    const resendClient = getResendClient();
+    const resendResult = await resendClient.emails.send({
       from: fromHeader,
       replyTo: isTransactional ? senderCfg.transactionalReplyTo : undefined,
       to: recipientEmail,

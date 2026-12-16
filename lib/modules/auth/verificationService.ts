@@ -11,7 +11,11 @@ const MAX_ATTEMPTS = 5;
  * Creates and sends a 6-digit numeric verification code for a specific user and purpose.
  * Enforces a 60-second cooldown between resend requests.
  */
-export async function sendVerificationCode(userId: string, purpose: VerificationPurpose) {
+export async function sendVerificationCode(
+  userId: string,
+  purpose: VerificationPurpose,
+  locale?: "ar" | "en"
+) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
   });
@@ -43,7 +47,7 @@ export async function sendVerificationCode(userId: string, purpose: Verification
   const expiresAt = new Date(Date.now() + EXPIRATION_MINUTES * 60 * 1000);
 
   // Store hashed verification code record
-  await prisma.verificationCode.create({
+  const codeRecord = await prisma.verificationCode.create({
     data: {
       userId,
       code: hashCode,
@@ -56,15 +60,22 @@ export async function sendVerificationCode(userId: string, purpose: Verification
 
   // Dispatch email notification
   const templateKey = purpose === "SIGNUP_VERIFICATION" ? "SIGNUP_VERIFICATION" : "PASSWORD_RESET";
-  await sendEmail({
+  const emailResult = await sendEmail({
     templateKey,
     recipientEmail: user.email,
     recipientUserId: user.id,
+    locale,
     variables: {
       fullName: user.fullName,
       code: rawCode,
     },
   });
+
+  if (!emailResult.success) {
+    // Roll back cooldown record so the user can retry once email delivery recovers
+    await prisma.verificationCode.delete({ where: { id: codeRecord.id } }).catch(() => {});
+    throw new Error(`EMAIL_DELIVERY_FAILED:${emailResult.error || "Unknown email error"}`);
+  }
 
   return { success: true, expiresAt };
 }

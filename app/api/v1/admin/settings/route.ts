@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminAccess } from "@/lib/middleware/authGuard";
 import { prisma } from "@/lib/db/prisma";
-import { getEmailSenderSettings, resend } from "@/lib/modules/notifications/emailService";
+import { getEmailSenderSettings, getResendClient } from "@/lib/modules/notifications/emailService";
 import { logAdminAudit } from "@/lib/modules/admin/auditService";
 import { z, ZodError } from "zod";
 
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
     // Also inspect live Resend domains if permitted
     let resendDomains: Array<{ name: string; status: string }> = [];
     try {
-      const domRes = await resend.domains.list();
+      const domRes = await getResendClient().domains.list();
       if (domRes.data && Array.isArray(domRes.data.data)) {
         resendDomains = domRes.data.data.map((d) => ({
           name: d.name,

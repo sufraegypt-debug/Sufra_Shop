@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminAccess } from "@/lib/middleware/authGuard";
 import {
   getEmailSenderSettings,
-  resend,
+  getResendClient,
 } from "@/lib/modules/notifications/emailService";
 import {
   buildUnsubscribeUrl,
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       isTestBanner: true,
     });
 
-    const result = await resend.emails.send({
+    const result = await getResendClient().emails.send({
       from: fromHeader,
       replyTo: !parsed.isMarketing ? senderCfg.transactionalReplyTo : undefined,
       to: adminUser.email,

@@ -275,11 +275,19 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
       const res = await fetch("/api/v1/auth/password-reset/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
+        body: JSON.stringify({ email: email.trim(), locale }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setErrorMessage(data.message || t.networkError);
+        if (data.error === "EMAIL_DELIVERY_FAILED") {
+          setErrorMessage(
+            isRtl
+              ? "تعذر إرسال كود الاسترجاع حالياً. حاول تاني بعد شوية."
+              : "Could not deliver the reset code email right now. Please try again shortly."
+          );
+        } else {
+          setErrorMessage(data.message || t.networkError);
+        }
       } else {
         setSuccessMessage(t.resetSentMsg);
         setMode("RESET_CONFIRM");

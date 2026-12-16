@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { email } = body;
+    const { email, locale } = body;
+    const reqLocale = locale === "en" ? "en" : locale === "ar" ? "ar" : undefined;
 
     if (!email || typeof email !== "string") {
       return NextResponse.json(
@@ -24,10 +25,11 @@ export async function POST(req: Request) {
     // If user exists, trigger password reset verification code
     if (user) {
       try {
-        await sendVerificationCode(user.id, "PASSWORD_RESET");
-      } catch (err: any) {
-        if (err.message?.startsWith("COOLDOWN_ACTIVE:")) {
-          const remainingSec = err.message.split(":")[1];
+        await sendVerificationCode(user.id, "PASSWORD_RESET", reqLocale);
+      } catch (err: unknown) {
+        const errMsg = err instanceof Error ? err.message : "";
+        if (errMsg.startsWith("COOLDOWN_ACTIVE:")) {
+          const remainingSec = errMsg.split(":")[1];
           return NextResponse.json(
             {
               success: false,
@@ -36,6 +38,17 @@ export async function POST(req: Request) {
               remainingSeconds: parseInt(remainingSec, 10),
             },
             { status: 429 }
+          );
+        }
+        if (errMsg.startsWith("EMAIL_DELIVERY_FAILED:")) {
+          console.error("[PasswordReset] Delivery failed:", errMsg);
+          return NextResponse.json(
+            {
+              success: false,
+              error: "EMAIL_DELIVERY_FAILED",
+              message: "Could not deliver the reset code email right now. Please try again shortly.",
+            },
+            { status: 502 }
           );
         }
         throw err;
@@ -47,9 +60,10 @@ export async function POST(req: Request) {
       success: true,
       message: "If an account exists with that email, a password reset code has been sent.",
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to process request.";
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message: error.message || "Failed to process request." },
+      { success: false, error: "INTERNAL_ERROR", message },
       { status: 500 }
     );
   }

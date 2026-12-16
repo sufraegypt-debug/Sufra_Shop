@@ -97,7 +97,12 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
 
   // Auth Success Helper
   const handleAuthSuccess = useCallback(
-    (token: string, user: { fullName?: string; email?: string; role?: string }, isGoogle: boolean = false) => {
+    (
+      token: string,
+      user: { fullName?: string; email?: string; role?: string },
+      isGoogle: boolean = false,
+      verificationEmailSent: boolean = true
+    ) => {
       if (typeof window !== "undefined") {
         localStorage.setItem("sufra_token", token);
         window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
@@ -114,7 +119,15 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
         }, 400);
       } else {
         setStep("VERIFY_CODE");
-        setSuccessMessage(`${t.success} ${user.email}.`);
+        if (verificationEmailSent) {
+          setSuccessMessage(`${t.success} ${user.email}.`);
+        } else {
+          setErrorMessage(
+            isRtl
+              ? "اتعمل الحساب بنجاح، لكن تعذر إرسال كود التأكيد على الإيميل دلوقتي. جرّب تضغط ابعت كود تاني."
+              : "Account created, but we could not deliver the verification email right now. Please try Resend Code."
+          );
+        }
       }
     },
     [isRtl, nextParam, prefix, router, t.success]
@@ -230,6 +243,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
           email,
           phone: phone.trim() || undefined,
           password,
+          locale,
         }),
       });
 
@@ -242,7 +256,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
           setErrorMessage(data.message || t.createFailed);
         }
       } else {
-        handleAuthSuccess(data.token, data.data, false);
+        handleAuthSuccess(data.token, data.data, false, data.verificationEmailSent !== false);
       }
     } catch {
       setErrorMessage(t.networkError);
@@ -305,7 +319,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
       const res = await fetch("/api/v1/auth/verify-email/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, locale }),
       });
 
       const data = await res.json();
@@ -315,6 +329,12 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
           const secs = data.remainingSeconds || 60;
           setCooldownSeconds(secs);
           setErrorMessage(data.message || `${t.resendIn} ${secs}s`);
+        } else if (data.error === "EMAIL_DELIVERY_FAILED") {
+          setErrorMessage(
+            isRtl
+              ? "تعذر إرسال إيميل التأكيد حالياً. حاول تاني بعد شوية."
+              : "Could not deliver the verification email right now. Please try again shortly."
+          );
         } else {
           setErrorMessage(data.message || t.networkError);
         }

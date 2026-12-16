@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminAccess } from "@/lib/middleware/authGuard";
-import { getEmailSenderSettings, resend } from "@/lib/modules/notifications/emailService";
+import { getEmailSenderSettings, getResendClient } from "@/lib/modules/notifications/emailService";
 import { z, ZodError } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       ? `${settings.transactionalFromName} <${settings.transactionalFromEmail}>`
       : `${settings.marketingFromName} <${settings.marketingFromEmail}>`;
 
-    const res = await resend.emails.send({
+    const res = await getResendClient().emails.send({
       from: fromHeader,
       replyTo: isTrans ? settings.transactionalReplyTo : undefined,
       to: toEmail,
