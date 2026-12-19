@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { constructMetadata } from "@/lib/seo/metadata";
+import { serializeJsonLd } from "@/lib/seo/schema";
 import {
   getProductSchema,
   getRecipeSchema,
@@ -131,10 +132,10 @@ export default async function LocaleProductDetailPage({
     recipeVideoUrl: initialProduct.recipe?.videoUrl || undefined,
   };
 
-  const productSchemaJson = JSON.stringify(getProductSchema(productSchemaInput, locale));
+  const productSchemaJson = serializeJsonLd(getProductSchema(productSchemaInput, locale));
   const recipeSchemaObj = getRecipeSchema(productSchemaInput, locale);
-  const recipeSchemaJson = recipeSchemaObj ? JSON.stringify(recipeSchemaObj) : null;
-  const breadcrumbSchemaJson = JSON.stringify(
+  const recipeSchemaJson = recipeSchemaObj ? serializeJsonLd(recipeSchemaObj) : null;
+  const breadcrumbSchemaJson = serializeJsonLd(
     getBreadcrumbSchema([
       { name: isAr ? "الرئيسية" : "Home", url: isAr ? "/ar" : "/en" },
       { name: isAr ? "المنيو" : "Menu", url: isAr ? "/ar/menu" : "/en/menu" },
