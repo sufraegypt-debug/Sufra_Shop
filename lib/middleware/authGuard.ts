@@ -12,12 +12,9 @@ function getJwtSecret(): string {
   if (secret && secret.trim().length > 0) {
     return secret;
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "CRITICAL_SECURITY_ERROR: JWT_SECRET environment variable must be configured in production."
-    );
-  }
-  return "sufra-jwt-secret-key-phase1-dev";
+  throw new Error(
+    "CRITICAL_SECURITY_ERROR: JWT_SECRET environment variable must be configured."
+  );
 }
 
 export interface TokenPayload {
