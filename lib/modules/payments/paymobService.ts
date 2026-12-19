@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import { PaymentMethod, PaymentStatus } from "@prisma/client";
 
 export interface InitiatePaymobPaymentInput {
   orderId: string;
@@ -75,13 +76,30 @@ export async function initiatePaymobPayment(input: InitiatePaymobPaymentInput): 
 
     const data = await response.json();
 
-    if (!response.ok || !data.client_secret) {
+    const gatewayOrderId = data.id ?? data.order_id;
+    if (
+      !response.ok ||
+      !data.client_secret ||
+      (typeof gatewayOrderId !== "string" && typeof gatewayOrderId !== "number")
+    ) {
       console.warn("Paymob Intention API response error:", data);
       return {
         available: false,
         message: "Payment gateway connection error. Please try another payment method.",
       };
     }
+
+    await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        amount: order.total,
+        currency: "EGP",
+        method: PaymentMethod.CARD,
+        status: PaymentStatus.PENDING,
+        provider: "PAYMOB",
+        providerOrderId: String(gatewayOrderId),
+      },
+    });
 
     const checkoutUrl = publicKey
       ? `https://accept.paymob.com/unifiedcheckout/?publicKey=${publicKey}&clientSecret=${data.client_secret}`
@@ -92,7 +110,7 @@ export async function initiatePaymobPayment(input: InitiatePaymobPaymentInput): 
       checkoutUrl,
       clientSecret: data.client_secret,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Paymob initiation exception:", error);
     return {
       available: false,

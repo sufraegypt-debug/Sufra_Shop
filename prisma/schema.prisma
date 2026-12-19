@@ -587,6 +587,7 @@ model Payment {
   status             PaymentStatus @default(PENDING)
   transactionId      String?
   provider           String?
+  providerOrderId    String?
   paidAt             DateTime?
   proofScreenshotUrl String?
   rejectionReason    String?
@@ -598,6 +599,7 @@ model Payment {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([orderId])
+  @@index([provider, providerOrderId])
 }
 
 model NewsletterSubscriber {

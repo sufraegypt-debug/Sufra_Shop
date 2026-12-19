@@ -493,6 +493,7 @@ FAILED FAILED
     PaymentStatus status 
     String transactionId "❓"
     String provider "❓"
+    String providerOrderId "❓"
     DateTime paidAt "❓"
     String proofScreenshotUrl "❓"
     String rejectionReason "❓"
