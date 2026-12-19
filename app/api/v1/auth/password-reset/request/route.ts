@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { sendVerificationCode } from "@/lib/modules/auth/verificationService";
 
@@ -22,48 +22,24 @@ export async function POST(req: Request) {
       where: { email: normalizedEmail },
     });
 
-    // If user exists, trigger password reset verification code
     if (user) {
-      try {
+      after(async () => {
+        try {
         await sendVerificationCode(user.id, "PASSWORD_RESET", reqLocale);
-      } catch (err: unknown) {
-        const errMsg = err instanceof Error ? err.message : "";
-        if (errMsg.startsWith("COOLDOWN_ACTIVE:")) {
-          const remainingSec = errMsg.split(":")[1];
-          return NextResponse.json(
-            {
-              success: false,
-              error: "COOLDOWN_ACTIVE",
-              message: `Please wait ${remainingSec} seconds before requesting another reset code.`,
-              remainingSeconds: parseInt(remainingSec, 10),
-            },
-            { status: 429 }
-          );
+        } catch (error: unknown) {
+          console.error("[PasswordReset] Request processing failed:", error);
         }
-        if (errMsg.startsWith("EMAIL_DELIVERY_FAILED:")) {
-          console.error("[PasswordReset] Delivery failed:", errMsg);
-          return NextResponse.json(
-            {
-              success: false,
-              error: "EMAIL_DELIVERY_FAILED",
-              message: "Could not deliver the reset code email right now. Please try again shortly.",
-            },
-            { status: 502 }
-          );
-        }
-        throw err;
-      }
+      });
     }
 
-    // Always return success message to prevent user enumeration
     return NextResponse.json({
       success: true,
       message: "If an account exists with that email, a password reset code has been sent.",
     });
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Failed to process request.";
+    console.error("[PasswordReset] Request failed:", error);
     return NextResponse.json(
-      { success: false, error: "INTERNAL_ERROR", message },
+      { success: false, error: "INTERNAL_ERROR", message: "Failed to process request." },
       { status: 500 }
     );
   }
