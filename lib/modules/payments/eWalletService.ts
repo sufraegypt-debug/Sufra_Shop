@@ -89,7 +89,7 @@ export async function submitEWalletProof(input: SubmitEWalletProofInput) {
     throw new Error("ADDRESS_NOT_FOUND");
   }
 
-  const cart = await prisma.cart.findFirst({
+  const cart = await prisma.cart.findUnique({
     where: { userId },
     include: {
       items: {

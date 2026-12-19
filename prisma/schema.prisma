@@ -454,8 +454,8 @@ model Cart {
   user  User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
   items CartItem[]
 
-  @@index([userId])
-  @@index([sessionId])
+  @@unique([userId])
+  @@unique([sessionId])
 }
 
 model CartItem {

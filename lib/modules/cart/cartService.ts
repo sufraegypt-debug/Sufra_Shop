@@ -26,51 +26,29 @@ export async function getOrCreateCart(userId: string | null, sessionId: string |
     throw new Error("SESSION_OR_USER_REQUIRED");
   }
 
-  let cart = null;
-
   if (userId) {
-    cart = await prisma.cart.findFirst({
+    return prisma.cart.upsert({
       where: { userId },
+      update: {},
+      create: { userId },
       include: {
         items: {
           include: { product: true },
         },
       },
     });
-
-    if (!cart) {
-      cart = await prisma.cart.create({
-        data: { userId },
-        include: {
-          items: {
-            include: { product: true },
-          },
-        },
-      });
-    }
-  } else if (sessionId) {
-    cart = await prisma.cart.findFirst({
-      where: { sessionId },
-      include: {
-        items: {
-          include: { product: true },
-        },
-      },
-    });
-
-    if (!cart) {
-      cart = await prisma.cart.create({
-        data: { sessionId },
-        include: {
-          items: {
-            include: { product: true },
-          },
-        },
-      });
-    }
   }
 
-  return cart;
+  return prisma.cart.upsert({
+    where: { sessionId: sessionId! },
+    update: {},
+    create: { sessionId: sessionId! },
+    include: {
+      items: {
+        include: { product: true },
+      },
+    },
+  });
 }
 
 export async function getCartDetails(userId: string | null, sessionId: string | null) {
@@ -279,7 +257,7 @@ export async function clearCart(userId: string | null, sessionId: string | null)
 export async function mergeGuestCartToUser(sessionId: string | null, userId: string) {
   if (!sessionId || !userId) return;
 
-  const guestCart = await prisma.cart.findFirst({
+  const guestCart = await prisma.cart.findUnique({
     where: { sessionId },
     include: { items: true },
   });

@@ -58,7 +58,7 @@ export async function createOrder(userId: string, input: z.infer<typeof CreateOr
     throw new Error("ADDRESS_NOT_FOUND");
   }
 
-  const cart = await prisma.cart.findFirst({
+  const cart = await prisma.cart.findUnique({
     where: { userId },
     include: {
       items: {
