@@ -2,15 +2,12 @@ import webpush from "web-push";
 import { prisma } from "@/lib/db/prisma";
 import { NotificationStatus, Role, type Prisma } from "@prisma/client";
 
-// Fixed static VAPID keys ensuring 100% key consistency across all server environments
-const STATIC_VAPID_PUBLIC_KEY =
-  process.env.VAPID_PUBLIC_KEY || "BOl7l4ixJXjBdyEU7fPwpWRM3Y339OftbUVBI-ERrpNWh42fTrLrYGeEqLWYr9u_XbtNviO7Qvnsn8yTsgVCT3Q";
-const STATIC_VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY || "Bi0qZzJy6UiPux6_aCKiPwbYXI-qg1SHcQB2c_tXsYQ";
-
 function getVapidKeys() {
-  const publicKey = process.env.VAPID_PUBLIC_KEY || STATIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY || STATIC_VAPID_PRIVATE_KEY;
+  const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+  if (!publicKey || !privateKey) {
+    throw new Error("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY must be configured.");
+  }
   return { publicKey, privateKey };
 }
 
