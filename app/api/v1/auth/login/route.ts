@@ -24,7 +24,6 @@ export async function POST(req: Request) {
     const response = NextResponse.json({
       success: true,
       data: result.user,
-      token: result.token,
     });
 
     const isAdmin = isAdminRole(result.user.role);

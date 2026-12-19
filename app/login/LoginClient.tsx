@@ -108,9 +108,9 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
 
   // Store auth token helper & role-aware redirect
   const handleAuthSuccess = useCallback(
-    (token: string, user: { fullName?: string; email?: string; role?: string }) => {
+    (user: { fullName?: string; email?: string; role?: string }) => {
       if (typeof window !== "undefined") {
-        localStorage.setItem("sufra_token", token);
+        localStorage.removeItem("sufra_token");
         window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
         window.dispatchEvent(new CustomEvent("sufra_cart_change"));
       }
@@ -152,7 +152,7 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
             setErrorMessage(data.message || t.googleFailed);
           }
         } else {
-          handleAuthSuccess(data.token, data.data);
+          handleAuthSuccess(data.data);
         }
       } catch {
         setErrorMessage(t.googleFailed);
@@ -252,7 +252,7 @@ function LoginFormInner({ locale = "en", dict }: LoginClientProps) {
           setErrorMessage(data.message || t.error);
         }
       } else {
-        handleAuthSuccess(data.token, data.data);
+          handleAuthSuccess(data.data);
       }
     } catch {
       setErrorMessage(t.networkError);

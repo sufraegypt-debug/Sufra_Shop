@@ -98,13 +98,12 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
   // Auth Success Helper
   const handleAuthSuccess = useCallback(
     (
-      token: string,
       user: { fullName?: string; email?: string; role?: string },
       isGoogle: boolean = false,
       verificationEmailSent: boolean = true
     ) => {
       if (typeof window !== "undefined") {
-        localStorage.setItem("sufra_token", token);
+        localStorage.removeItem("sufra_token");
         window.dispatchEvent(new CustomEvent("sufra_auth_change", { detail: user }));
         window.dispatchEvent(new CustomEvent("sufra_cart_change"));
       }
@@ -149,7 +148,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
         if (!res.ok || !data.success) {
           setErrorMessage(data.message || t.createFailed);
         } else {
-          handleAuthSuccess(data.token, data.data, true);
+          handleAuthSuccess(data.data, true);
         }
       } catch {
         setErrorMessage(t.networkError);
@@ -256,7 +255,7 @@ function SignUpFormInner({ locale = "en", dict }: SignUpClientProps) {
           setErrorMessage(data.message || t.createFailed);
         }
       } else {
-        handleAuthSuccess(data.token, data.data, false, data.verificationEmailSent !== false);
+          handleAuthSuccess(data.data, false, data.verificationEmailSent !== false);
       }
     } catch {
       setErrorMessage(t.networkError);
