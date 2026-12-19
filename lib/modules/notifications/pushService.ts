@@ -49,12 +49,12 @@ export async function savePushSubscription(
   });
 }
 
-export async function removePushSubscription(userId: string | null, endpoint?: string) {
+export async function removePushSubscription(userId: string, endpoint?: string) {
   if (endpoint) {
     await prisma.pushSubscription.deleteMany({
-      where: { endpoint },
+      where: { endpoint, userId },
     });
-  } else if (userId) {
+  } else {
     await prisma.pushSubscription.deleteMany({
       where: { userId },
     });
