@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { prisma } from "@/lib/db/prisma";
 import bcrypt from "bcryptjs";
 import { sendEmail } from "@/lib/modules/notifications/emailService";
@@ -42,7 +43,7 @@ export async function sendVerificationCode(
   }
 
   // Generate 6-digit numeric code & hash it
-  const rawCode = Math.floor(100000 + Math.random() * 900000).toString();
+  const rawCode = randomInt(100000, 1000000).toString();
   const hashCode = await bcrypt.hash(rawCode, 10);
   const expiresAt = new Date(Date.now() + EXPIRATION_MINUTES * 60 * 1000);
 
@@ -110,17 +111,25 @@ export async function confirmVerificationCode(
     throw new Error("MAX_ATTEMPTS_EXCEEDED");
   }
 
-  // Increment attempts counter
-  const updatedAttempts = codeRecord.attempts + 1;
-  await prisma.verificationCode.update({
-    where: { id: codeRecord.id },
-    data: { attempts: updatedAttempts },
+  // Only one concurrent request can claim each remaining attempt.
+  const [attemptRecord] = await prisma.verificationCode.updateManyAndReturn({
+    where: {
+      id: codeRecord.id,
+      attempts: { lt: codeRecord.maxAttempts },
+      consumedAt: null,
+      expiresAt: { gt: now },
+    },
+    data: { attempts: { increment: 1 } },
+    select: { attempts: true, maxAttempts: true },
   });
+  if (!attemptRecord) {
+    throw new Error("MAX_ATTEMPTS_EXCEEDED");
+  }
 
   // Verify bcrypt hash
   const isMatch = await bcrypt.compare(rawCode.trim(), codeRecord.code);
   if (!isMatch) {
-    const remainingAttempts = Math.max(0, codeRecord.maxAttempts - updatedAttempts);
+    const remainingAttempts = Math.max(0, attemptRecord.maxAttempts - attemptRecord.attempts);
     if (remainingAttempts === 0) {
       throw new Error("MAX_ATTEMPTS_EXCEEDED");
     }
