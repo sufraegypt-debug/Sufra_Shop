@@ -15,8 +15,8 @@ export async function generateMetadata({
   return constructMetadata({
     title: isAr ? "عن سفرة | بوكسات وجبات جاهزة للطبخ في مصر" : "About Sufra | Ready-to-Cook Meal Kits in Egypt",
     description: isAr
-      ? "سفرة بتجهّز مكونات طازجة متوزنة بالجرام في عبوات محكمة مع وصفة مكتوبة، وتطبخ وجبة بيتية في ٢٠–٣٠ دقيقة. سعر البوكس من ٩٠ لـ١٢٥ ج.م، والتوصيل هيبدأ في الإسكندرية."
-      : "Sufra preps fresh ingredients, pre-measured in grams in sealed pouches with a written recipe, so you cook a home meal in 20-30 minutes. Boxes cost 90-125 EGP, with delivery planned in Alexandria.",
+      ? "سفرة بتجهّز مكونات طازجة متوزنة بالجرام في عبوات محكمة مع وصفة مكتوبة، وتطبخ وجبة بيتية في ٢٠–٣٠ دقيقة. سعر البوكس من ١١٠ لـ١٢٥ ج.م، والتوصيل هيبدأ في الإسكندرية."
+      : "Sufra preps fresh ingredients, pre-measured in grams in sealed pouches with a written recipe, so you cook a home meal in 20-30 minutes. Boxes cost 110-125 EGP, with delivery planned in Alexandria.",
     slug: isAr ? "/ar/about" : "/en/about",
     locale: lang as Locale,
   });
@@ -56,7 +56,7 @@ export default async function LocaleAboutPage({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white border border-gray-200 rounded-3xl p-6 text-center shadow-sm">
             <div className="text-2xl sm:text-3xl font-extrabold text-[#ED1C24] mb-1">
-              {isAr ? "٩٠–١٢٥ ج.م" : "90-125 EGP"}
+              {isAr ? "١١٠–١٢٥ ج.م" : "110-125 EGP"}
             </div>
             <div className="text-sm font-bold text-gray-900 mb-1">
               {isAr ? "سعر البوكس" : "Price per box"}
